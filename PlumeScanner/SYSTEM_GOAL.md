@@ -4,6 +4,17 @@ Last updated: 2026-11-12
 
 Overall status: `active`
 
+## Adaptive versus fixed scanning S0 (2026-11-24)
+
+Status: `active`. Starting revision `acd8d60161d4e53cc7a358b80daac151e9e93770`,
+branch `shulun/adaptive-vs-fixed`. S0 aligns the five policies on one physical
+instrument family, causal simulator and reconstruction evaluation. It defines
+the experimental rules and their hashes before comparative development,
+then checks one development seed for P0 and P3. See the
+[policy inventory](docs/studies/adaptive-vs-fixed/INVENTORY.md).
+The new held-out partition is sealed until the S4 freeze. The comparative
+claim remains `not_demonstrated`.
+
 ## Local known-source check with B1 (2026-11-12)
 
 Engineering composition is complete in the isolated candidate. The
