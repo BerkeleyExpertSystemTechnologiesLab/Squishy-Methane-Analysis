@@ -34,6 +34,7 @@ POLICIES = {
     "P4": "age_rescan_v1",
 }
 WORLD_AXES = ("speeds", "sizes", "scenarios")
+DEVELOPMENT_SEEDS = tuple(range(5))
 HELDOUT_POLICIES = {"P0", "P3", "P4"}
 
 
@@ -110,7 +111,7 @@ def load_study():
         raise ValueError("Unrecognized adaptive versus fixed study schema.")
     if study["policies"] != POLICIES:
         raise ValueError("S0 policy identities differ from the declared adapters.")
-    if study["development_seeds"] != list(range(10)) or study["sealed_seed_range_inclusive"] != [1000, 1019]:
+    if study["development_seeds"] != list(DEVELOPMENT_SEEDS) or study["sealed_seed_range_inclusive"] != [1000, 1019]:
         raise ValueError("Study seed partitions differ from the reduced declaration.")
     matrix = study.get("matrix")
     if (not isinstance(matrix, dict)
@@ -130,7 +131,7 @@ def load_study():
 
 def _check_case(study, policy, speed, size, scenario, seed):
     seeds = study["development_seeds"]
-    if type(seed) is not int or not 0 <= seed < 10 or seed not in seeds:
+    if type(seed) is not int or seed not in DEVELOPMENT_SEEDS or seed not in seeds:
         raise ValueError("Execution accepts declared development seeds only.")
     if policy not in POLICIES or not any(
         policy in group["policies"] and speed in group["speeds"] and size in group["sizes"]

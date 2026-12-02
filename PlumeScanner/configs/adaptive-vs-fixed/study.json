@@ -28,7 +28,7 @@
   "duration_seconds": 60.0,
   "instrument": {"detector_capacity_hz": 500.0, "integration_seconds": 0.002},
   "simulated_noise_std": 0.05,
-  "development_seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  "development_seeds": [0, 1, 2, 3, 4],
   "sealed_seed_range_inclusive": [1000, 1019],
   "verify": {"speed": "r100", "size": "medium", "scenario": "continuous", "seed": 0},
   "compute_budget": {

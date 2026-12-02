@@ -37,7 +37,7 @@ def test_declare_compiles_mechanics_without_running_cases(runner, monkeypatch, c
     result = json.loads(capsys.readouterr().out)
     assert set(result["speeds"]) == {"r025", "r100", "r400"}
     assert len(result["sizes"]) == 3
-    assert result["planned_development_cases"] == 1518
+    assert result["planned_development_cases"] == 768
     assert result["planned_heldout_cases"] == 1818
     assert result["planned_heldout_cases_after_s3"] == 2418
     assert result["causal_replay"]["development"]["planned_cases"] == 156
@@ -59,7 +59,7 @@ def test_sealed_cli_stages_fail_before_importing_execution(runner, monkeypatch, 
     assert f"{stage} is disabled before the author-approved freeze" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("seed", [10, 1000, 1019, 1020])
+@pytest.mark.parametrize("seed", [5, 1000, 1019, 1020])
 def test_engine_rejects_non_development_seed_before_building_case(runner, monkeypatch, seed):
     import adaptive_vs_fixed_experiment as experiment
 

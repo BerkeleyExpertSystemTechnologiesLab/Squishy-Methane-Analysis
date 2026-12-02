@@ -14,8 +14,8 @@ is checked against recorded case status. The Windows benchmark uses four
 parallel workers. The projected wall times are 15.31 h for development,
 18.23 h for the three-arm held-out matrix and 23.52 h after adding P5. One
 fast P2 timing reached the probe limit and contributes a censored estimate.
-The five-seed development option is projected at 8.02 h and awaits approval.
-The study grid and held-out lock follow the
+The author approved the five-seed development grid of 768 runs, projected at
+8.02 h before the S1 policy binding. The study grid and held-out lock follow the
 [declaration](docs/studies/adaptive-vs-fixed/DECLARATION.md).
 
 ## 2026-12-01 — Reduce the adaptive versus fixed study grid after S0

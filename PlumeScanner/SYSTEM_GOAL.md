@@ -26,8 +26,8 @@ world, evaluates each synthetic exposure once, and checks causal replay
 for all arms on the lowest eligible seed per cell and phase. The held-out
 partition of 20 seeds remains sealed until the S4 freeze. Four-worker timing
 probes project 15.31 h for 1,518 development runs and 18.23 h for 1,818
-held-out runs, or 23.52 h after P5 is added. A five-seed development option
-projects 8.02 h for 768 runs and awaits the author's decision. The comparative
+held-out runs, or 23.52 h after P5 is added. The author approved the five-seed
+development matrix of 768 runs, projected at 8.02 h before S1. The comparative
 claim remains `not_demonstrated`.
 
 ## Local known-source check with B1 (2026-11-12)
