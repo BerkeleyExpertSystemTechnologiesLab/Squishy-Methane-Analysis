@@ -50,9 +50,9 @@ class SensingController(AcquisitionController):
         from plume_focus.recovery_reserve import RecoveryReserveScanner, RecoveryReserveSession
         if isinstance(session, RecoveryReserveSession):
             return RecoveryReserveScanner(session)
-        from plume_focus.evidence_gated_loop import EvidenceGatedScanner, EvidenceGatedSession
+        from plume_focus.evidence_gated_loop import EvidenceGatedSession
         if isinstance(session, EvidenceGatedSession):
-            return EvidenceGatedScanner(session)
+            return session._make_controller()
         from plume_focus.source_activity_forgetting import SourceActivityForgettingScanner, SourceActivityForgettingSession
         if isinstance(session, SourceActivityForgettingSession):
             return SourceActivityForgettingScanner(session)

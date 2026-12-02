@@ -75,6 +75,9 @@ class EvidenceGatedSession(CalibrationSession):
                    settings=EvidenceGateSettings._from_fields(value["settings"]),
                    **{k: v for k, v in value.items() if k not in ("instrument", "model", "settings")})
 
+    def _make_controller(self):
+        return EvidenceGatedScanner(self)
+
 
 @dataclass(frozen=True)
 class EvidenceGatedPlan(FullFovPlan):

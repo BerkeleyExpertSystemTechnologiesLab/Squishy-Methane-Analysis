@@ -38,6 +38,7 @@ POLICIES = {
 WORLD_AXES = ("speeds", "sizes", "scenarios")
 DEVELOPMENT_SEEDS = tuple(range(5))
 HELDOUT_POLICIES = {"P0", "P3", "P4"}
+P5_SMOKE_COORDINATE = {"speed": "r100", "size": "medium", "scenario": "continuous", "seed": 0}
 
 
 def planned_groups(study, stage):
@@ -351,6 +352,38 @@ def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_
         raise ValueError("Replay verification is restricted to the declared reference pair.")
     start = perf_counter()
     config = _build_case(study, policy, speed, size, scenario, seed)
+    return _execute_case(config, policy, speed, size, scenario, seed, start,
+                         verify=verify, truth_cache=truth_cache, replay=replay)
+
+
+def run_p5_smoke(study):
+    """Run only the opt-in seed-0 P3/P5 engineering comparison."""
+    from plume_focus.info_gain_execution import info_gain_config
+    from plume_focus.info_gain_policy import InfoGainSettings
+
+    if study["verify"] != P5_SMOKE_COORDINATE:
+        raise ValueError("P5 smoke requires the r100/medium/continuous/seed 0 reference coordinate.")
+    coordinate = P5_SMOKE_COORDINATE
+    _check_case(study, "P3", **coordinate)
+    cache = TruthCache()
+    for policy, depth in (("P3", None), ("P5", 1), ("P5", 2)):
+        start = perf_counter()
+        config = _build_case(study, "P3", **coordinate)
+        if depth is not None:
+            config = info_gain_config(config, settings=InfoGainSettings(
+                tau_seconds=config.session.half_life_seconds / math.log(2),
+                concentration_threshold=config.session.settings.threshold,
+                lookahead_depth=depth,
+            ), reserve_seconds=study["recovery_reserve_seconds"])
+        result = _execute_case(config, policy, **coordinate, start=start, verify=True,
+                               truth_cache=cache, capture_decisions=True)
+        if not math.isfinite(result["j_over_t"]) or result["j_over_t"] < 0:
+            raise ValueError(f"Invalid P5 smoke J/T for {policy} depth {depth}.")
+        yield {**result, "lookahead_depth": depth}
+
+
+def _execute_case(config, policy, speed, size, scenario, seed, start, *, verify=False,
+                  truth_cache=None, replay=False, capture_decisions=False):
     truth_start = perf_counter()
     if truth_cache is None:
         truth = _build_truth(config)
@@ -358,7 +391,11 @@ def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_
     else:
         truth, truth_cache_hit = truth_cache.get((seed, scenario, size, speed), config)
     truth_seconds = perf_counter() - truth_start
-    record = run_full_fov(config, truth=truth, reuse_clean_readings=True)
+    run_args = {"truth": truth, "reuse_clean_readings": True}
+    decision_timings = []
+    if capture_decisions:
+        run_args["decision_timings"] = decision_timings
+    record = run_full_fov(config, **run_args)
     scans = record["scans"]
     if not scans or not scans[0]["startup_complete"] or scans[0]["plan"]["mode"] != "FULL":
         raise ValueError("Case failed its shared complete FULL startup.")
@@ -400,4 +437,9 @@ def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_
     result["wall_seconds"] = perf_counter() - start
     if verify:
         result["execution"] = record
+    if capture_decisions:
+        result["decision_timings"] = decision_timings
+        result["mean_decision_compute_seconds"] = (
+            sum(row["compute_seconds"] for row in decision_timings) / len(decision_timings)
+        )
     return result

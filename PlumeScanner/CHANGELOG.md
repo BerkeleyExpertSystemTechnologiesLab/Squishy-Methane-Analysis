@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-02 — Add the opt-in P5 information-gain candidate
+
+Rank complete physically compiled scans by useful expected variance reduction
+per receipt second. A separate OU planning belief discounts stale evidence.
+Threshold uncertainty or expected excess weights the gain, with optional
+bounded mean-observation rollout and the S1 recovery reserve. Use the shared
+S0 estimator for causal reconstruction. The [design](docs/studies/adaptive-vs-fixed/P5-design.md)
+and [development log](docs/studies/adaptive-vs-fixed/P5-dev-log.md) record the
+assumptions, configuration, engineering checks, and pending development tuning.
+
 ## 2026-12-01 — Add the opt-in S1 recovery reserve
 
 Register `full_fov_recovery_reserve_v1_candidate` as P4 in the declared

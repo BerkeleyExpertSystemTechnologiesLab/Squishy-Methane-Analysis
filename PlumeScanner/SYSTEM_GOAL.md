@@ -1,8 +1,17 @@
 # Plume Focus Living System Goal
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 Overall status: `active`
+
+## Information-gain candidate P5 (2026-12-02)
+
+The opt-in [P5 design](docs/studies/adaptive-vs-fixed/P5-design.md) values legal
+paths by expected useful variance reduction per second, subject to the S1
+recovery reserve. The OU planning belief uses delivered readings and the shared
+S0 filter supplies online reconstruction. The candidate is scoped to engineering
+validation in the [development log](docs/studies/adaptive-vs-fixed/P5-dev-log.md).
+Development tuning and comparative performance remain open.
 
 ## Recovery-reserve candidate S1 (2026-12-01)
 

@@ -168,7 +168,11 @@ class FullFovController(AcquisitionController):
         return plan
 
     def _plan_followup(self, now_seconds, current_position, remaining_seconds):
-        """Optional allocation after a complete FULL, on the common receipt clock."""
+        """Optional allocation after a complete FULL, on the common receipt clock.
+
+        A FULL choice can supply its compiled path or request the standard
+        return-home path by supplying None, with an explicit fallback reason.
+        """
         return None
 
     def _on_plan_opened(self, plan):
@@ -228,13 +232,19 @@ class FullFovController(AcquisitionController):
         reason = "startup" if not self.startup_complete else "resume_full_scan"
         focus_block_reason = None
         eligible = ()
+        followup = None
+        selected_full = None
         if self._full_missing is None:
             followup = self._plan_followup(now_seconds, tuple(current_position), remaining)
             if followup is not None:
                 path, mode, reason = followup
-                core = path.requested_cells if mode == "FOCUS" else ()
-                return result(path, mode, reason, eligible=path.requested_cells, core=core)
-        if self._full_missing is None and self._focus_supported(gate_mean):
+                if mode != "FULL":
+                    core = path.requested_cells if mode == "FOCUS" else ()
+                    return result(path, mode, reason, eligible=path.requested_cells, core=core)
+                selected_full = path
+                if path is None:
+                    focus_block_reason = reason
+        if self._full_missing is None and followup is None and self._focus_supported(gate_mean):
             ceiling = min(remaining, cfg.focus_seconds)
             distribution = self.predictive_distribution(now_seconds+ceiling/2, shape)
             upper = distribution.quantile(cfg.upper_quantile).ravel()
@@ -259,13 +269,13 @@ class FullFovController(AcquisitionController):
                 reason = focus_block_reason
             else:
                 reason = "empty_focus_region" if not eligible else "focus_infeasible"
-        elif self._full_missing is None:
+        elif self._full_missing is None and followup is None:
             reason = "signal_not_supported"
         if self._full_missing is None:
             self._epoch += 1
             self._full_missing = np.ones(shape, bool)
             self._return_pending = True
-        path = compile(self._full_missing, self._return_pending)
+        path = selected_full if selected_full is not None else compile(self._full_missing, self._return_pending)
         if path.duration_seconds+receipt_lag > remaining+1e-9:
             return result(compile(np.zeros(shape, bool)), "NONE", focus_block_reason or "incomplete_full_scan_budget",
                           eligible, path.duration_seconds+receipt_lag)

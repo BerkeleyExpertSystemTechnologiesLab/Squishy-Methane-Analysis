@@ -107,8 +107,8 @@ def replay_event(controller,event,*,verify_plan=True):
         raise ValueError("Unknown acquisition operation.")
 
 
-def run_full_fov(config,*,truth=None,reuse_clean_readings=False):
-    """One causal execution. Files and renderer are observers, not dependencies."""
+def run_full_fov(config,*,truth=None,reuse_clean_readings=False,decision_timings=None):
+    """Run one causal execution, optionally collecting timings outside its replay trace."""
     clock=time.perf_counter()
     source=config.build_source()
     truth=truth or TruthQuadrature(source,0.,config.duration_seconds,config.model.grid_shape,
@@ -121,7 +121,15 @@ def run_full_fov(config,*,truth=None,reuse_clean_readings=False):
         source,noise_std=0.,seed=config.seed,gain=config.model.gain,offset=config.model.offset)
     now=0.;pose=config.session.home_yx;events=[];scans=[];termination='horizon_complete'
     while now<config.duration_seconds-1e-9:
-        plan=controller.plan_next(now,pose,ScanRequestV1(config.duration_seconds-now),wind=config.wind)
+        request = ScanRequestV1(config.duration_seconds - now)
+        if decision_timings is not None:
+            decision_started = time.perf_counter()
+        plan=controller.plan_next(now,pose,request,wind=config.wind)
+        if decision_timings is not None:
+            decision_timings.append({
+                'at_seconds': now, 'compute_seconds': time.perf_counter() - decision_started,
+                'mode': plan.mode, 'reason': plan.reason,
+            })
         events.append({'operation':'plan_next','at_seconds':now,'position_yx':pose,
             'remaining_seconds':config.duration_seconds-now,'wind':config.wind.to_dict(),'plan':plan.to_dict()})
         if not plan.samples:
@@ -179,6 +187,9 @@ def verify_replay(record,*,truth=None):
 
 
 def decode_config(value):
+    if value.get('message_type')=='InfoGainRunConfig':
+        from plume_focus.info_gain_execution import InfoGainRunConfig
+        return InfoGainRunConfig.from_dict(value)
     if value.get('message_type')=='RecoveryReserveRunConfig':
         from plume_focus.recovery_reserve_execution import RecoveryReserveRunConfig
         return RecoveryReserveRunConfig.from_dict(value)

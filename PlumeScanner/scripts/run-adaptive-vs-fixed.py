@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile
+from time import perf_counter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -256,6 +257,62 @@ def verify_stage(study, output, run_case, make_truth_cache):
             "cases": verification_summary(stage_path, recorded)}
 
 
+def prepare_p5_smoke():
+    """Enter BelowNormal in the actual worker before importing numeric code."""
+    import ctypes
+
+    if os.name != "nt":
+        raise OSError("P5 smoke requires Windows BelowNormal process priority.")
+    kernel = ctypes.windll.kernel32
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.GetCurrentProcess())
+    below_normal = 0x4000
+    if not kernel.SetPriorityClass(handle, below_normal) or kernel.GetPriorityClass(handle) != below_normal:
+        raise OSError("Could not verify BelowNormal on the P5 smoke worker.")
+    for key in THREAD_VARIABLES:
+        os.environ[key] = "1"
+
+
+def p5_smoke_stage(study, output, run_p5_smoke):
+    allowed = ROOT / "outputs" / "p5-smoke"
+    if not output.is_relative_to(allowed) or output == allowed:
+        raise ValueError(f"Choose a new P5 smoke run directory beneath {allowed}.")
+    output.mkdir(parents=True, exist_ok=False)
+    started = perf_counter()
+    write_new_json(output / "manifest.json", {
+        "schema": "adaptive-vs-fixed-p5-smoke-v1", "coordinate": study["verify"],
+        "priority": "BelowNormal", "worker_processes": 1, "pid": os.getpid(),
+        "invocation": invocation(), "provenance": provenance(study),
+    })
+    rows = []
+    for record in run_p5_smoke(study):
+        depth = record["lookahead_depth"]
+        name = "p3.json" if depth is None else f"p5-depth{depth}.json"
+        path = output / name
+        write_new_json(path, record)
+        rows.append({
+            **{key: record[key] for key in (*JOB_KEYS, "lookahead_depth", "configuration_sha256",
+                "startup_sha256", "j_over_t", "wall_seconds", "simulate_seconds", "replay_seconds",
+                "mean_decision_compute_seconds", "last_receipt_seconds", "completed_full_scans",
+                "duration_seconds", "scan_modes", "termination", "truth_cache_hit")},
+            "decision_count": len(record["decision_timings"]),
+            "artifact": str(path), "artifact_sha256": digest(path),
+        })
+    if [(row["policy"], row["lookahead_depth"]) for row in rows] != [("P3", None), ("P5", 1), ("P5", 2)]:
+        raise ValueError("P5 smoke did not complete the three expected arms.")
+    if len({row["startup_sha256"] for row in rows}) != 1:
+        raise ValueError("P3 and P5 smoke startup geometry, evidence, or receipts differ.")
+    baseline_loss = rows[0]["j_over_t"]
+    for row in rows:
+        row["j_over_t_difference_from_p3"] = row["j_over_t"] - baseline_loss
+    summary = {
+        "stage": "p5-smoke", "status": "complete", "output": str(output), "cases": rows,
+        "wall_seconds": perf_counter() - started,
+    }
+    write_new_json(output / "summary.json", summary)
+    return summary
+
+
 def development_stage(study, output, args, run_case, make_truth_cache, groups):
     if args.shards > len(groups):
         raise ValueError(f"--shards exceeds the {len(groups)} paired development groups.")
@@ -334,6 +391,8 @@ def main():
     phases.add_parser("declare", help="Validate configuration hashes and compile the declared mechanics.")
     verify = phases.add_parser("verify", help="Time the declared P0/P3 development pair once.")
     verify.add_argument("--output", type=Path, required=True, help="New directory for verification artifacts.")
+    smoke = phases.add_parser("p5-smoke", help="Run P3 and P5 depths 1 and 2 on the seed 0 reference world.")
+    smoke.add_argument("--output", type=Path, required=True, help="New run directory beneath outputs/p5-smoke/.")
     development = phases.add_parser("development", help="Run a shard of the declared development matrix.")
     development.add_argument("--output", type=Path, required=True, help="Directory shared by development shards.")
     development.add_argument("--shard", type=int, default=0, help="Zero-based shard index.")
@@ -349,6 +408,11 @@ def main():
         parser.error(f"{args.phase} is disabled before the author-approved freeze.")
     if args.phase == "development" and not 0 <= args.shard < args.shards:
         parser.error("--shards must be positive and --shard must be from 0 to --shards minus 1.")
+    if args.phase == "p5-smoke":
+        try:
+            prepare_p5_smoke()
+        except OSError as error:
+            parser.error(str(error))
 
     from adaptive_vs_fixed_experiment import TruthCache, describe_study, load_study, planned_groups, run_case
 
@@ -362,6 +426,10 @@ def main():
             }
         elif args.phase == "report":
             result = report(study, args.output.resolve(), planned_groups)
+        elif args.phase == "p5-smoke":
+            from adaptive_vs_fixed_experiment import run_p5_smoke
+
+            result = p5_smoke_stage(study, args.output.resolve(), run_p5_smoke)
         else:
             describe_study(study)
             output = args.output.resolve()

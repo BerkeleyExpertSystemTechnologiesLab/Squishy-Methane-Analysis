@@ -14,6 +14,24 @@ DEFAULT_RESERVE_SECONDS = 5.0
 RECOVERY_RESERVE_INSUFFICIENT = "recovery_reserve_insufficient"
 
 
+def recovery_required_seconds(path, instrument, home_yx, *, delivery_delay_seconds,
+                              completion_overrun_seconds, reserve_seconds):
+    """Charge the candidate and full return using the two planned receipt clocks."""
+    receipt_lag = delivery_delay_seconds + completion_overrun_seconds
+    last_sample = path.samples[-1]
+    received_at = path.completed_at_seconds + completion_overrun_seconds + delivery_delay_seconds
+    recovery = compile_physical_scan(
+        np.ones(path.lattice_shape, dtype=bool), instrument,
+        scan_id=f"{path.scan_id}:recovery",
+        started_at_seconds=received_at,
+        current_position=path.final_position_yx,
+        last_reading_at_seconds=last_sample.acquired_at_seconds,
+        last_integration_seconds=last_sample.integration_seconds,
+        return_home=home_yx,
+    )
+    return path.duration_seconds + receipt_lag + recovery.duration_seconds + receipt_lag + reserve_seconds
+
+
 @dataclass(frozen=True)
 class RecoveryReserveSession(EvidenceGatedSession):
     """The P3 evidence gate together with a planned recovery reserve."""
@@ -34,24 +52,13 @@ class RecoveryReserveScanner(EvidenceGatedScanner):
         super().__init__(session)
 
     def _focus_block_reason(self, path, remaining, receipt_lag):
-        # A normal continuation becomes available at the focus receipt.
-        # Carry the last exposure clock through the exact physical compiler.
-        last_sample = path.samples[-1]
         settings = self.session.settings
-        received_at = (path.completed_at_seconds + settings.completion_overrun_seconds
-                       + settings.delivery_delay_seconds)
-        recovery = compile_physical_scan(
-            np.ones(self.capabilities.lattice_shape, dtype=bool),
-            self.session.instrument,
-            scan_id=f"scan-{self._scan_count + 1:06d}",
-            started_at_seconds=received_at,
-            current_position=path.final_position_yx,
-            last_reading_at_seconds=last_sample.acquired_at_seconds,
-            last_integration_seconds=last_sample.integration_seconds,
-            return_home=self.session.home_yx,
+        required = recovery_required_seconds(
+            path, self.session.instrument, self.session.home_yx,
+            delivery_delay_seconds=settings.delivery_delay_seconds,
+            completion_overrun_seconds=settings.completion_overrun_seconds,
+            reserve_seconds=self.session.reserve_seconds,
         )
-        required = (path.duration_seconds + receipt_lag + recovery.duration_seconds
-                    + receipt_lag + self.session.reserve_seconds)
         return RECOVERY_RESERVE_INSUFFICIENT if required > remaining + 1e-9 else None
 
     def _decorate_plan(self, plan, core):
