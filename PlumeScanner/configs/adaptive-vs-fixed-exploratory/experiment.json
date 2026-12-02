@@ -1,0 +1,25 @@
+{
+  "scope": "EXPLORATORY – not pre-registered",
+  "development_grid_commit": "d18a42a72b43ef69213153e552c9d66101a8edc5",
+  "seed_partitions": {"speed_axis": [0, 1, 2, 3, 4], "drift": [0, 1, 2, 3, 4, 5, 6, 7]},
+  "long_window_seconds": 210.0,
+  "new_speeds": {
+    "r800": {"target_ratio": 8.0, "mechanics_scale": 0.6875},
+    "r1600": {"target_ratio": 16.0, "mechanics_scale": 0.34375}
+  },
+  "drift": {
+    "amplitude_degrees": 22.5, "period_seconds": 180.0,
+    "phase_degrees": 0.0, "angular_span_yx_degrees": [90.0, 340.0]
+  },
+  "fast_slow_recording_seed": 0,
+  "side_by_side_speed": "r400",
+  "bootstrap": {"replicates": 10000, "seed": 271828, "confidence": 0.95},
+  "near_unity_range": [0.99, 1.01],
+  "budget_hours": {"total": 7.0, "simulation": 6.5},
+  "provisional_budget": {
+    "two_shard_worker_hours": 5.6,
+    "render_and_validation_hours": 0.5,
+    "concurrent_grid_multiplier": 2.0,
+    "basis": "Previous per-arm timing and truth cache timings, checked against concurrent r025 P0 seed 0. New rates are projections. Optional long-window r400 bridge runs last."
+  }
+}

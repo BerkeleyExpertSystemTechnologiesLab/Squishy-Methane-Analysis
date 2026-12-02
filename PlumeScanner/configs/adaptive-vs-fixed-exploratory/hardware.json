@@ -1,0 +1,12 @@
+{
+  "marking": "EXPLORATORY – not pre-registered",
+  "fov_height_degrees": 90.0,
+  "fov_width_degrees": 340.0,
+  "footprint_diameter_degrees": 8.0,
+  "full_height_pass_seconds": 1.0,
+  "horizontal_adjacent_column_seconds": 0.05,
+  "settling_seconds_per_visit": 0.0,
+  "exposure_fraction_of_slot": 0.5,
+  "home_yx": [0.0, 0.0],
+  "half_lives_seconds": [6, 60, 300]
+}

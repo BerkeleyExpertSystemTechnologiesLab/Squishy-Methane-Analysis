@@ -1,0 +1,158 @@
+{
+  "marking": "EXPLORATORY – not pre-registered",
+  "status": "documented_basis_for_assumption_only_not_hardware_characterization",
+  "geometry": {
+    "fov_height_degrees": 90.0,
+    "fov_width_degrees": 340.0,
+    "footprint_diameter_degrees": 8.0
+  },
+  "provenance": {
+    "geometry": "User supplied 340° × 90° travel and an approximately 8° footprint. No calibrated hardware profile was found.",
+    "timing_basis": "docs/specs/instrument-profile-v1.md (Historical mapping): the May simulation used a 1 s full-height pass and 0.05 s adjacent-column step. The code transfers these two durations to the new angular lattice as assumptions.",
+    "dwell": "No characterized stationary dwell found. The column sweep samples continuously. The commanded time per sample follows from the row pitch and pass time. The assumed detector just sustains that cadence, with integration of half a slot.",
+    "motion": "Constant speed, zero settling/acceleration, vertical transit at sweep speed, no horizontal wrap. Corner home matches the synthetic study start. Excludes repositioning for the next frame.",
+    "footprint": "Nominal pitch at most 8° in both axes. The compiler uses a rectangular bounding footprint. The denser sensitivity caps center spacing at 8°/√2 to cover the corners of each cell for ideal circular footprints in the angular plane; every new adjacent column still costs an assumed 0.05 s.",
+    "ratio": "T_full / tau, using the whole compiled duration from home. The 6 s half-life is the synthetic estimator setting. The 60 and 300 s denominators are sensitivity values."
+  },
+  "config_sha256": "a1c9fdcfe89ce62dffae1af63bf90bb4ed71d10d2a085a278a6c02ee313ba317",
+  "compiler_source_sha256": "840b00acaf7cb6f36d5090d173b9aef46cfab1329fdc2288390751de83156b2a",
+  "python_version": "3.13.5",
+  "numpy_version": "2.5.5",
+  "nominal": {
+    "profile": {
+      "schema_version": 1,
+      "profile_id": "exploratory_hardware_nominal_v1",
+      "provenance": {
+        "kind": "synthetic",
+        "note": "User-supplied field of view and footprint, with unmeasured timing assumptions."
+      },
+      "coordinate_frame": "normalized_fov_yx",
+      "mapping": {
+        "units": "degree",
+        "origin_yx": [
+          -45.0,
+          -170.0
+        ],
+        "span_yx": [
+          90.0,
+          340.0
+        ]
+      },
+      "lattice_shape": [
+        12,
+        43
+      ],
+      "footprint": {
+        "height": 0.08888888888888889,
+        "width": 0.023529411764705882,
+        "edge_model": "clipped_fov"
+      },
+      "scan_mode": "column",
+      "mechanics": {
+        "sweep_vertical_fov_per_second": 1.0,
+        "move_vertical_fov_per_second": 1.0,
+        "move_horizontal_fov_per_second": 0.46511627906976744,
+        "settling_seconds_per_visit": 0.0
+      },
+      "acquisition": {
+        "cadence_hz": 12.0,
+        "detector_capacity_hz": 12.0,
+        "integration_seconds": 0.041666666666666664
+      },
+      "retrieval": {
+        "quantity": "beam_integrated_concentration",
+        "units": "synthetic_concentration_path",
+        "path_convention": "unused by timing-only compilation",
+        "calibration_id": "timing_assumptions_v1",
+        "temporal_model": "exposure_midpoint_approximation",
+        "assumptions": "The compiler uses a clipped rectangular bounding footprint. No readings are acquired or calibrated."
+      },
+      "artifact_type": "instrument_profile"
+    },
+    "profile_sha256": "4c4f6d301cc8e587572a9f61599b2dc8c529cf9ee110650d5ecc2b34f490f247",
+    "compiled_frame_seconds": 45.124999999999986,
+    "seconds_by_segment_kind": {
+      "move": 2.1249999999999813,
+      "sweep": 43.0
+    },
+    "row_pitch_degrees": 7.5,
+    "column_pitch_degrees": 7.906976744186046,
+    "sample_count": 516,
+    "slot_seconds": 0.08333333333333333,
+    "integration_seconds": 0.041666666666666664,
+    "r_by_half_life_seconds": {
+      "6": 7.520833333333331,
+      "60": 0.7520833333333331,
+      "300": 0.15041666666666662
+    }
+  },
+  "circular_pitch_sensitivity": {
+    "profile": {
+      "schema_version": 1,
+      "profile_id": "exploratory_hardware_circular_pitch_v1",
+      "provenance": {
+        "kind": "synthetic",
+        "note": "User-supplied field of view and footprint, with unmeasured timing assumptions."
+      },
+      "coordinate_frame": "normalized_fov_yx",
+      "mapping": {
+        "units": "degree",
+        "origin_yx": [
+          -45.0,
+          -170.0
+        ],
+        "span_yx": [
+          90.0,
+          340.0
+        ]
+      },
+      "lattice_shape": [
+        16,
+        61
+      ],
+      "footprint": {
+        "height": 0.08888888888888889,
+        "width": 0.023529411764705882,
+        "edge_model": "clipped_fov"
+      },
+      "scan_mode": "column",
+      "mechanics": {
+        "sweep_vertical_fov_per_second": 1.0,
+        "move_vertical_fov_per_second": 1.0,
+        "move_horizontal_fov_per_second": 0.32786885245901637,
+        "settling_seconds_per_visit": 0.0
+      },
+      "acquisition": {
+        "cadence_hz": 16.0,
+        "detector_capacity_hz": 16.0,
+        "integration_seconds": 0.03125
+      },
+      "retrieval": {
+        "quantity": "beam_integrated_concentration",
+        "units": "synthetic_concentration_path",
+        "path_convention": "unused by timing-only compilation",
+        "calibration_id": "timing_assumptions_v1",
+        "temporal_model": "exposure_midpoint_approximation",
+        "assumptions": "The compiler uses a clipped rectangular bounding footprint. No readings are acquired or calibrated."
+      },
+      "artifact_type": "instrument_profile"
+    },
+    "profile_sha256": "c3a454b48a8f4db655b9d68d7f35c016cee3cb9529c5ab1906fee5300c6a85f2",
+    "compiled_frame_seconds": 64.02499999999993,
+    "seconds_by_segment_kind": {
+      "move": 3.02499999999993,
+      "sweep": 61.0
+    },
+    "row_pitch_degrees": 5.625,
+    "column_pitch_degrees": 5.573770491803279,
+    "sample_count": 976,
+    "slot_seconds": 0.0625,
+    "integration_seconds": 0.03125,
+    "r_by_half_life_seconds": {
+      "6": 10.670833333333322,
+      "60": 1.0670833333333323,
+      "300": 0.21341666666666645
+    }
+  },
+  "elapsed_seconds": 0.013955000002169982
+}
