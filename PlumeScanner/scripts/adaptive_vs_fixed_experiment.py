@@ -1,7 +1,8 @@
-"""S0 declaration validation and single-case execution on the common scanner."""
+"""Validate the declared study matrix and run development cases on the common scanner."""
 
 from dataclasses import fields, replace
 from hashlib import sha256
+from itertools import product
 import json
 import math
 from pathlib import Path
@@ -32,6 +33,61 @@ POLICIES = {
     "P3": "evidence_gated_focus_loop_v3_candidate",
     "P4": "age_rescan_v1",
 }
+WORLD_AXES = ("speeds", "sizes", "scenarios")
+HELDOUT_POLICIES = {"P0", "P3", "P4"}
+
+
+def planned_groups(study, stage):
+    """Enumerate paired worlds for planning, including the locked held-out matrix."""
+    if stage == "development":
+        seeds = study["development_seeds"]
+        policies = set(study["policies"])
+    elif stage == "heldout":
+        low, high = study["sealed_seed_range_inclusive"]
+        seeds = range(low, high + 1)
+        policies = HELDOUT_POLICIES
+    else:
+        raise ValueError(f"Unknown matrix stage: {stage}.")
+    groups = study["matrix"][stage]
+    if not isinstance(groups, list) or not groups:
+        raise ValueError(f"{stage}: expected a nonempty list of matrix groups.")
+    allowed = {axis: set(study[axis]) for axis in WORLD_AXES}
+    allowed["policies"] = policies
+    seen = set()
+    for group in groups:
+        if not isinstance(group, dict) or set(group) - {"seed_count"} != set(allowed):
+            raise ValueError(f"{stage}: matrix group must specify each axis and its policies.")
+        for axis, values in allowed.items():
+            selection = group[axis]
+            if (not isinstance(selection, list) or not selection
+                    or any(not isinstance(value, str) or value not in values for value in selection)
+                    or len(set(selection)) != len(selection)):
+                raise ValueError(f"{stage}: invalid or duplicate {axis} values.")
+        seed_count = group.get("seed_count", len(seeds))
+        if type(seed_count) is not int or not 1 <= seed_count <= len(seeds):
+            raise ValueError(f"{stage}: seed_count is outside the declared partition.")
+        worlds = product(*(group[axis] for axis in WORLD_AXES), seeds[:seed_count])
+        for speed, size, scenario, seed in worlds:
+            world = (speed, size, scenario, seed)
+            if world in seen:
+                raise ValueError(f"{stage}: repeated paired world {world}.")
+            seen.add(world)
+            yield [
+                {"policy": policy, "speed": speed, "size": size, "scenario": scenario, "seed": seed}
+                for policy in group["policies"]
+            ]
+
+
+def _heldout_counts(study):
+    groups = list(planned_groups(study, "heldout"))
+    count = sum(map(len, groups))
+    pending = study["matrix"].get("heldout_added_after_s3", [])
+    if pending not in ([], ["P5"]):
+        raise ValueError("Only P5 may be projected after S3.")
+    # P5 is planned on the main and mismatch worlds, and the blank diagnostic
+    # remains a P0/P3 pair.
+    additional = len(pending) * sum(group[0]["scenario"] != "blank" for group in groups)
+    return count, count + additional
 
 
 def load_study():
@@ -51,13 +107,21 @@ def load_study():
             raise ValueError(f"SHA-256 mismatch: {path}")
     study = json.loads(payloads[STUDY])
     if study["schema_version"] != 1 or study["artifact_type"] != "adaptive_vs_fixed_study_v1":
-        raise ValueError("Unrecognized S0 study schema.")
+        raise ValueError("Unrecognized adaptive versus fixed study schema.")
     if study["policies"] != POLICIES:
         raise ValueError("S0 policy identities differ from the declared adapters.")
-    if study["development_seeds"] != list(range(20)) or study["sealed_seed_range_inclusive"] != [1000, 1029]:
-        raise ValueError("S0 seed partitions differ from the declaration.")
+    if study["development_seeds"] != list(range(10)) or study["sealed_seed_range_inclusive"] != [1000, 1019]:
+        raise ValueError("Study seed partitions differ from the reduced declaration.")
+    matrix = study.get("matrix")
+    if (not isinstance(matrix, dict)
+            or set(matrix) - {"heldout_added_after_s3"} != {"development", "heldout"}):
+        raise ValueError("Study must declare the development and held-out matrices.")
+    for _ in planned_groups(study, "development"):
+        pass
+    _heldout_counts(study)
     verify = study["verify"]
-    _check_case(study, "P0", verify["speed"], verify["size"], verify["scenario"], verify["seed"])
+    for policy in ("P0", "P3"):
+        _check_case(study, policy, verify["speed"], verify["size"], verify["scenario"], verify["seed"])
     study["reference_config"] = json.loads(payloads[REFERENCE])
     study["allocation_template"] = json.loads(payloads[ALLOCATION])["session"]["policy"]
     study["input_sha256"] = {**recorded, HASH_MANIFEST: sha256(manifest_bytes).hexdigest()}
@@ -65,10 +129,15 @@ def load_study():
 
 
 def _check_case(study, policy, speed, size, scenario, seed):
-    if type(seed) is not int or not 0 <= seed < 20 or seed not in study["development_seeds"]:
-        raise ValueError("S0 execution accepts declared development seeds only.")
-    if policy not in POLICIES or speed not in study["speeds"] or size not in study["sizes"] or scenario not in study["scenarios"]:
-        raise ValueError("Unknown S0 policy, speed, plume size, or scenario.")
+    seeds = study["development_seeds"]
+    if type(seed) is not int or not 0 <= seed < 10 or seed not in seeds:
+        raise ValueError("Execution accepts declared development seeds only.")
+    if policy not in POLICIES or not any(
+        policy in group["policies"] and speed in group["speeds"] and size in group["sizes"]
+        and scenario in group["scenarios"] and seed in seeds[:group.get("seed_count")]
+        for group in study["matrix"]["development"]
+    ):
+        raise ValueError("Case is outside the declared development matrix.")
 
 
 def _instrument(reference, study, speed):
@@ -146,8 +215,7 @@ def describe_study(study):
         }
         for size, scale in study["sizes"].items()
     }
-    per_seed = len(study["policies"]) * len(speeds) * len(sizes) * len(study["scenarios"])
-    low, high = study["sealed_seed_range_inclusive"]
+    heldout_cases, heldout_after_s3 = _heldout_counts(study)
     return {
         "input_sha256": study["input_sha256"],
         "duration_seconds": study["duration_seconds"],
@@ -156,8 +224,9 @@ def describe_study(study):
         "speeds": speeds,
         "sizes": sizes,
         "verify": study["verify"],
-        "planned_development_cases": per_seed * len(study["development_seeds"]),
-        "planned_heldout_cases": per_seed * (high - low + 1),
+        "planned_development_cases": sum(map(len, planned_groups(study, "development"))),
+        "planned_heldout_cases": heldout_cases,
+        "planned_heldout_cases_after_s3": heldout_after_s3,
     }
 
 
@@ -214,22 +283,74 @@ def _startup_hash(record):
     return configuration_hash({"path": {name: plan[name] for name in geometry}, "events": startup_events})
 
 
-def run_case(study, policy, speed, size, scenario, seed, *, verify=False):
+def _truth_parameters(config):
+    return {
+        "start": 0.0,
+        "horizon": config.duration_seconds,
+        "latent_shape": config.model.grid_shape,
+        "shape": config.evaluation_shape,
+        "step": config.evaluation_step_seconds,
+        "temporal_rule": "left_endpoint_v1",
+        "breakpoints": (),
+    }
+
+
+def _build_truth(config):
+    return TruthQuadrature(config.build_source(), **_truth_parameters(config))
+
+
+class TruthCache:
+    """Retain evaluator truth for one paired world inside a shard."""
+
+    def __init__(self):
+        self._entry = None
+        self.hits = 0
+        self.misses = 0
+
+    def get(self, world, config):
+        # The current policy bindings share the inherited source builder. Check
+        # both implementations and all its inputs before reusing evaluator truth.
+        contract = (
+            type(config).build_source,
+            type(config.source).build,
+            configuration_hash({
+                "source": config.source.to_dict(),
+                "cessation_seconds": config.cessation_seconds,
+                "active_windows": config.active_windows,
+                "quadrature": _truth_parameters(config),
+            }),
+        )
+        if self._entry is not None:
+            cached_world, cached_contract, cached_truth = self._entry
+            if world == cached_world:
+                if contract != cached_contract:
+                    raise ValueError(f"Evaluator truth differs among policies in paired world {world}.")
+                self.hits += 1
+                return cached_truth, True
+
+        truth = _build_truth(config)
+        self._entry = (world, contract, truth)
+        self.misses += 1
+        return truth, False
+
+
+def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_cache=None, replay=False):
     """Run one declared development case and optionally replay its causal evidence."""
     _check_case(study, policy, speed, size, scenario, seed)
     if verify and (policy not in ("P0", "P3") or study["verify"] != {
         "speed": speed, "size": size, "scenario": scenario, "seed": seed,
     }):
-        raise ValueError("Replay verification is restricted to the S0 reference pair.")
+        raise ValueError("Replay verification is restricted to the declared reference pair.")
     start = perf_counter()
     config = _build_case(study, policy, speed, size, scenario, seed)
     truth_start = perf_counter()
-    truth = TruthQuadrature(
-        config.build_source(), 0.0, config.duration_seconds, config.model.grid_shape,
-        config.evaluation_shape, config.evaluation_step_seconds,
-    )
+    if truth_cache is None:
+        truth = _build_truth(config)
+        truth_cache_hit = None
+    else:
+        truth, truth_cache_hit = truth_cache.get((seed, scenario, size, speed), config)
     truth_seconds = perf_counter() - truth_start
-    record = run_full_fov(config, truth=truth)
+    record = run_full_fov(config, truth=truth, reuse_clean_readings=True)
     scans = record["scans"]
     if not scans or not scans[0]["startup_complete"] or scans[0]["plan"]["mode"] != "FULL":
         raise ValueError("Case failed its shared complete FULL startup.")
@@ -240,7 +361,8 @@ def run_case(study, policy, speed, size, scenario, seed, *, verify=False):
         raise ValueError("Causal loss did not cover the common horizon.")
     startup_hash = _startup_hash(record)
     replay_seconds = None
-    if verify:
+    replayed = verify or replay
+    if replayed:
         replay_start = perf_counter()
         verify_replay(record, truth=truth)
         replay_seconds = perf_counter() - replay_start
@@ -252,9 +374,10 @@ def run_case(study, policy, speed, size, scenario, seed, *, verify=False):
         "j_over_t": record["J_over_T"],
         "j": record["J"],
         "truth_seconds": truth_seconds,
+        "truth_cache_hit": truth_cache_hit,
         "simulate_seconds": record["offline_seconds"],
         "replay_seconds": replay_seconds,
-        "replayed_causal_loss": verify,
+        "replayed_causal_loss": replayed,
         "scan_modes": [scan["plan"]["mode"] for scan in scans],
         "delivered_readings": sum(len(scan["readings"]) for scan in scans),
         "completed_full_scans": record["completed_full_scans"],

@@ -47,6 +47,17 @@ def test_full_raster_opt_in_uses_actual_startup_and_repeats_full():
     verify_replay(record)
 
 
+@pytest.mark.parametrize("delivery", ["stream", "batch"])
+def test_reusing_clean_exposures_preserves_full_execution(delivery):
+    config = replace(small_config(), delivery=delivery, cessation_seconds=7.0)
+    separate = run_full_fov(config)
+    shared = run_full_fov(config, reuse_clean_readings=True)
+    separate.pop("offline_seconds")
+    shared.pop("offline_seconds")
+    assert json.dumps(shared, sort_keys=True) == json.dumps(separate, sort_keys=True)
+    assert any(scan["readings"] != scan["clean_readings"] for scan in shared["scans"])
+
+
 @pytest.mark.parametrize("policy_id,followup_modes", [
     ("static_corridor_segment_v2", {"FOCUS", "REFRESH"}),
     ("mass90_segment_v2", {"FOCUS", "REFRESH"}),

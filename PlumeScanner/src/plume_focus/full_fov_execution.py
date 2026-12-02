@@ -107,7 +107,7 @@ def replay_event(controller,event,*,verify_plan=True):
         raise ValueError("Unknown acquisition operation.")
 
 
-def run_full_fov(config,*,truth=None):
+def run_full_fov(config,*,truth=None,reuse_clean_readings=False):
     """One causal execution. Files and renderer are observers, not dependencies."""
     clock=time.perf_counter()
     source=config.build_source()
@@ -117,7 +117,8 @@ def run_full_fov(config,*,truth=None):
     controller=make_controller(config)
     scanner=FakeScanner(source,noise_std=config.simulated_noise_std,seed=config.seed,
                         gain=config.model.gain,offset=config.model.offset)
-    clean_scanner=FakeScanner(source,noise_std=0.,seed=config.seed,gain=config.model.gain,offset=config.model.offset)
+    clean_scanner=None if reuse_clean_readings else FakeScanner(
+        source,noise_std=0.,seed=config.seed,gain=config.model.gain,offset=config.model.offset)
     now=0.;pose=config.session.home_yx;events=[];scans=[];termination='horizon_complete'
     while now<config.duration_seconds-1e-9:
         plan=controller.plan_next(now,pose,ScanRequestV1(config.duration_seconds-now),wind=config.wind)
@@ -129,8 +130,11 @@ def run_full_fov(config,*,truth=None):
         cfg=config.session.settings
         kwargs=dict(delivery=config.delivery,delivery_delay=cfg.delivery_delay_seconds,
                     completion_overrun=cfg.completion_overrun_seconds)
-        execution=scanner.execute(plan,**kwargs)
-        clean=clean_scanner.execute(plan,**kwargs)
+        if clean_scanner is None:
+            execution,clean_readings=scanner.execute_with_clean(plan,**kwargs)
+        else:
+            execution=scanner.execute(plan,**kwargs)
+            clean_readings=[r.value for r in clean_scanner.execute(plan,**kwargs).readings]
         batches=([(execution.readings,execution.receipt.received_at_seconds)] if config.delivery=='batch'
                  else [((r,),r.available_at_seconds) for r in execution.readings])
         for readings,at in batches:
@@ -142,7 +146,7 @@ def run_full_fov(config,*,truth=None):
         events.append({'operation':'finish_scan','at_seconds':execution.receipt.received_at_seconds,
                        'receipt':execution.receipt.to_dict()})
         scans.append({'plan':plan.to_dict(),'receipt':execution.receipt.to_dict(),
-            'clean_readings':[r.value for r in clean.readings],
+            'clean_readings':clean_readings,
             'readings':[r.value for r in execution.readings],
             'startup_complete':controller.startup_complete,'completed_full_scans':controller.completed_full_scans,
             'missing_full_cells':controller.full_scan_missing})

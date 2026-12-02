@@ -10,9 +10,7 @@
   },
   "speeds": {
     "r025": {"target_ratio": 0.25, "mechanics_scale": 22.0},
-    "r050": {"target_ratio": 0.5, "mechanics_scale": 11.0},
     "r100": {"target_ratio": 1.0, "mechanics_scale": 5.5},
-    "r200": {"target_ratio": 2.0, "mechanics_scale": 2.75},
     "r400": {"target_ratio": 4.0, "mechanics_scale": 1.375}
   },
   "sizes": {
@@ -30,12 +28,64 @@
   "duration_seconds": 60.0,
   "instrument": {"detector_capacity_hz": 500.0, "integration_seconds": 0.002},
   "simulated_noise_std": 0.05,
-  "development_seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
-  "sealed_seed_range_inclusive": [1000, 1029],
-  "verify": {"speed": "r200", "size": "medium", "scenario": "continuous", "seed": 0},
+  "development_seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  "sealed_seed_range_inclusive": [1000, 1019],
+  "verify": {"speed": "r100", "size": "medium", "scenario": "continuous", "seed": 0},
+  "compute_budget": {
+    "development_wall_hours": 7,
+    "heldout_wall_hours": 12,
+    "parallel_shards": 4,
+    "development_seed_reduction_threshold_hours": 8
+  },
+  "causal_replay": {"selection": "lowest_seed_per_cell"},
+  "matrix": {
+    "development": [
+      {
+        "scenarios": ["continuous", "moving", "cessation"],
+        "speeds": ["r025", "r100", "r400"],
+        "sizes": ["small", "medium", "large"],
+        "policies": ["P0", "P1", "P2", "P3", "P4"]
+      },
+      {
+        "scenarios": ["wind_mismatch"],
+        "speeds": ["r100"],
+        "sizes": ["small", "medium", "large"],
+        "policies": ["P0", "P1", "P2", "P3", "P4"]
+      },
+      {
+        "scenarios": ["blank"],
+        "speeds": ["r025", "r100", "r400"],
+        "sizes": ["medium"],
+        "policies": ["P0", "P3"],
+        "seed_count": 3
+      }
+    ],
+    "heldout": [
+      {
+        "scenarios": ["continuous", "moving", "cessation"],
+        "speeds": ["r025", "r100", "r400"],
+        "sizes": ["small", "medium", "large"],
+        "policies": ["P0", "P3", "P4"]
+      },
+      {
+        "scenarios": ["wind_mismatch"],
+        "speeds": ["r100"],
+        "sizes": ["small", "medium", "large"],
+        "policies": ["P0", "P3", "P4"]
+      },
+      {
+        "scenarios": ["blank"],
+        "speeds": ["r025", "r100", "r400"],
+        "sizes": ["medium"],
+        "policies": ["P0", "P3"],
+        "seed_count": 3
+      }
+    ],
+    "heldout_added_after_s3": ["P5"]
+  },
   "analysis": {
-    "adaptive_arms": ["P2", "P3"],
-    "fixed_arms": ["P0", "P1"],
+    "development": {"candidates": ["P2", "P3", "P4"], "references": ["P0", "P1"]},
+    "heldout": {"candidates": ["P3", "P4"], "references": ["P0"]},
     "practical_fraction_of_mean_baseline": 0.01,
     "paired_bootstrap_replicates": 10000,
     "bootstrap_rng_seed": 271828,

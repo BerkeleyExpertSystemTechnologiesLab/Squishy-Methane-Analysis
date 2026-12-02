@@ -17,9 +17,18 @@ proposed paired analysis.
 The P0/P3 development reference pair (seed 0, nominal ratio 2, medium width,
 continuous source) had identical startup evidence and both causal losses
 replayed. With truth construction and execution, the CPU times were 68.31 s
-and 61.29 s, respectively. The full development matrix awaits a decision on
-the compute budget. The held-out partition remains sealed until the S4 freeze.
-The comparative claim remains `not_demonstrated`.
+and 61.29 s, respectively. The author accepted S0 and specified a reduced
+matrix of three speeds and three widths with narrower diagnostics. The
+revised declaration budgets about 7 h for 1,518 development cases and about
+12 h for the held-out phase. The original timing check exceeded those
+budgets. The opt-in study path now reuses evaluator truth within each paired
+world, evaluates each synthetic exposure once, and checks causal replay
+for all arms on the lowest eligible seed per cell and phase. The held-out
+partition of 20 seeds remains sealed until the S4 freeze. Four-worker timing
+probes project 15.31 h for 1,518 development runs and 18.23 h for 1,818
+held-out runs, or 23.52 h after P5 is added. A five-seed development option
+projects 8.02 h for 768 runs and awaits the author's decision. The comparative
+claim remains `not_demonstrated`.
 
 ## Local known-source check with B1 (2026-11-12)
 

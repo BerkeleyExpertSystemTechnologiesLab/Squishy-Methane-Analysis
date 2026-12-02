@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-12-01 — Reuse exact evaluator truth and sample causal replay
+
+Use one evaluator truth per paired world in the adaptive versus fixed study.
+The opt-in simulator path reuses one deterministic synthetic exposure for
+both clean and noisy readings. Tests compare complete execution records
+apart from measured wall time and verify bitwise-identical `J` and `J/T`
+with and without the truth cache.
+
+Choose the lowest eligible seed in each cell and phase for causal replay of
+all paired arms. The replay plan is independent of sharding and resume and
+is checked against recorded case status. The Windows benchmark uses four
+parallel workers. The projected wall times are 15.31 h for development,
+18.23 h for the three-arm held-out matrix and 23.52 h after adding P5. One
+fast P2 timing reached the probe limit and contributes a censored estimate.
+The five-seed development option is projected at 8.02 h and awaits approval.
+The study grid and held-out lock follow the
+[declaration](docs/studies/adaptive-vs-fixed/DECLARATION.md).
+
+## 2026-12-01 — Reduce the adaptive versus fixed study grid after S0
+
+Apply the author-specified grid of three speed levels, three plume sizes and
+three core scenarios. Run the wind mismatch diagnostic at the middle speed,
+and plan the blank diagnostic as a small P0/P3 pair at each speed. Keep P1 and
+P2 in development only. The staged totals are 1,518 development cases, 1,818
+held-out cases, and 2,418 held-out cases once P5 is available after S3.
+The updated runner enumerates paired worlds from the hashed configuration.
+The original timing check exceeded the declared budgets. The held-out
+execution lock remains active. The study limits are in the
+[declaration](docs/studies/adaptive-vs-fixed/DECLARATION.md).
+
 ## 2026-12-01 — Declare the adaptive versus fixed scanning comparison
 
 Add an opt-in study on `shulun/adaptive-vs-fixed` from `acd8d60`. P0 and P3 use

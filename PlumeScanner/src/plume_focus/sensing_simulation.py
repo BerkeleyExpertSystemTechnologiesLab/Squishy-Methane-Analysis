@@ -94,6 +94,15 @@ class FakeScanner:
 
     def execute(self, plan: ScanPlan, *, delivery: str = "stream", delivery_delay: float = 0.0,
                 completion_overrun: float = 0.0) -> SimulatedExecution:
+        execution, _ = self._execute(plan, delivery, delivery_delay, completion_overrun, capture_clean=False)
+        return execution
+
+    def execute_with_clean(self, plan: ScanPlan, *, delivery: str = "stream", delivery_delay: float = 0.0,
+                           completion_overrun: float = 0.0) -> tuple[SimulatedExecution, list[float]]:
+        """Also retain the noise-free values of these same deterministic exposures."""
+        return self._execute(plan, delivery, delivery_delay, completion_overrun, capture_clean=True)
+
+    def _execute(self, plan, delivery, delivery_delay, completion_overrun, *, capture_clean):
         finite("delivery delay", delivery_delay)
         finite("completion overrun", completion_overrun)
         if delivery not in ("stream", "batch"):
@@ -102,7 +111,7 @@ class FakeScanner:
         exhausted = self.source.end_time_seconds is not None and end > self.source.end_time_seconds
         if exhausted:
             end = max(plan.started_at_seconds, self.source.end_time_seconds)
-        readings, accepted_samples = [], []
+        readings, accepted_samples, clean_values = [], [], []
         for index, sample in enumerate(plan.samples):
             exposure_end = sample.acquired_at_seconds + sample.integration_seconds / 2
             if exposure_end > end + 1e-10:
@@ -128,8 +137,12 @@ class FakeScanner:
                        *(int(round(v * 1e6)) for v in sample.position_yx)]
             noise = np.random.default_rng(np.random.SeedSequence(entropy)).normal(0, self.noise_std)
             available = (end if delivery == "batch" else exposure_end) + delivery_delay
+            clean_value = self.offset + self.gain * signal
+            if capture_clean:
+                # Match the additive zero from a separate noise-free acquisition.
+                clean_values.append(clean_value + 0.0)
             readings.append(SensorReading(plan.scan_id, f"{plan.scan_id}:{index}", sample.position_yx,
-                                           sample.acquired_at_seconds, available, self.offset + self.gain * signal + noise,
+                                           sample.acquired_at_seconds, available, clean_value + noise,
                                            sample.footprint, sample.integration_seconds))
             accepted_samples.append(sample)
         actual_pose = pose_at(plan, end)
@@ -142,7 +155,7 @@ class FakeScanner:
         executed = replace(plan, completed_at_seconds=end, final_position_yx=actual_pose,
                            segments=tuple(segments), samples=tuple(accepted_samples))
         receipt = ExecutionReceipt(plan.scan_id, end, end + delivery_delay, actual_pose)
-        return SimulatedExecution(tuple(readings), receipt, executed, exhausted)
+        return SimulatedExecution(tuple(readings), receipt, executed, exhausted), clean_values
 
     @staticmethod
     def deliver(controller: SensingController, execution: SimulatedExecution, *, delivery: str = "stream") -> BeliefView:
