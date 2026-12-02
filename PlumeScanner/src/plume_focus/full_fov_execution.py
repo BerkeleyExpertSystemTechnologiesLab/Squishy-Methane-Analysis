@@ -179,6 +179,9 @@ def verify_replay(record,*,truth=None):
 
 
 def decode_config(value):
+    if value.get('message_type')=='RecoveryReserveRunConfig':
+        from plume_focus.recovery_reserve_execution import RecoveryReserveRunConfig
+        return RecoveryReserveRunConfig.from_dict(value)
     if value.get('message_type')=='SharedAllocationRunConfig':
         from plume_focus.adaptive_vs_fixed_policy import SharedAllocationRunConfig
         return SharedAllocationRunConfig.from_dict(value)

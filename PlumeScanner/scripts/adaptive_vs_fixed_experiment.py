@@ -14,8 +14,10 @@ from plume_focus.adaptive_vs_fixed_policy import full_raster_config, shared_allo
 from plume_focus.evidence_gated_execution import EvidenceGatedRunConfig
 from plume_focus.full_fov_execution import run_full_fov, verify_replay
 from plume_focus.physical_scan import compile_physical_scan
+from plume_focus.recovery_reserve import RECOVERY_RESERVE_POLICY_ID
+from plume_focus.recovery_reserve_execution import recovery_reserve_config
 from plume_focus.sensing_counterfactual import TruthQuadrature
-from plume_focus.sensing_session import PolicyConfigV1, configuration_hash
+from plume_focus.sensing_session import configuration_hash
 from plume_focus.sensing_session_v2 import PolicyConfigV2
 from plume_focus.signal_belief import grid_positions
 
@@ -31,7 +33,7 @@ POLICIES = {
     "P1": "static_corridor_segment_v2",
     "P2": "mass90_segment_v2",
     "P3": "evidence_gated_focus_loop_v3_candidate",
-    "P4": "age_rescan_v1",
+    "P4": RECOVERY_RESERVE_POLICY_ID,
 }
 WORLD_AXES = ("speeds", "sizes", "scenarios")
 DEVELOPMENT_SEEDS = tuple(range(5))
@@ -110,9 +112,12 @@ def load_study():
     if study["schema_version"] != 1 or study["artifact_type"] != "adaptive_vs_fixed_study_v1":
         raise ValueError("Unrecognized adaptive versus fixed study schema.")
     if study["policies"] != POLICIES:
-        raise ValueError("S0 policy identities differ from the declared adapters.")
+        raise ValueError("Study policy identities differ from the declared adapters.")
     if study["development_seeds"] != list(DEVELOPMENT_SEEDS) or study["sealed_seed_range_inclusive"] != [1000, 1019]:
         raise ValueError("Study seed partitions differ from the reduced declaration.")
+    reserve = study["recovery_reserve_seconds"]
+    if type(reserve) not in (int, float) or not math.isfinite(reserve) or reserve < 0:
+        raise ValueError("The study recovery reserve must be finite and nonnegative.")
     matrix = study.get("matrix")
     if (not isinstance(matrix, dict)
             or set(matrix) - {"heldout_added_after_s3"} != {"development", "heldout"}):
@@ -222,6 +227,7 @@ def describe_study(study):
         "duration_seconds": study["duration_seconds"],
         "model_decay_half_life_seconds": config.session.half_life_seconds,
         "policies": study["policies"],
+        "recovery_reserve_seconds": study["recovery_reserve_seconds"],
         "speeds": speeds,
         "sizes": sizes,
         "verify": study["verify"],
@@ -264,10 +270,11 @@ def _build_case(study, policy, speed, size, scenario, seed):
         return full_raster_config(config)
     if policy == "P3":
         return config
-    policy_type = PolicyConfigV1 if policy == "P4" else PolicyConfigV2
-    allocation = {field.name: study["allocation_template"][field.name] for field in fields(policy_type)}
+    if policy == "P4":
+        return recovery_reserve_config(config, reserve_seconds=study["recovery_reserve_seconds"])
+    allocation = {field.name: study["allocation_template"][field.name] for field in fields(PolicyConfigV2)}
     allocation["policy_id"] = POLICIES[policy]
-    return shared_allocation_config(config, policy_type._from_fields(allocation))
+    return shared_allocation_config(config, PolicyConfigV2._from_fields(allocation))
 
 
 def _startup_hash(record):
@@ -385,6 +392,10 @@ def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_
         "last_receipt_seconds": end,
         "idle_tail_seconds": max(0.0, config.duration_seconds - end),
         "termination": record["termination"],
+        "recovery_reserve_rejections": sum(
+            event["operation"] == "plan_next" and event["plan"]["reason"] == "recovery_reserve_insufficient"
+            for event in record["events"]
+        ),
     }
     result["wall_seconds"] = perf_counter() - start
     if verify:

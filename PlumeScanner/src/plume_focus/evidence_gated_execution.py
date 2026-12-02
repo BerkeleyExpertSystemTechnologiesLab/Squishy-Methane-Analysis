@@ -22,8 +22,8 @@ class EvidenceGatedRunConfig(CalibrationRunConfig):
         from plume_focus.sensing_contracts import _decode
         from typing import get_type_hints
         payload = dict(value)
-        session = EvidenceGatedSession.from_dict(payload.pop("session"))
         annotations = get_type_hints(cls)
+        session = annotations["session"].from_dict(payload.pop("session"))
         return cls(session=session, **{k: _decode(annotations[k], v) for k, v in payload.items()})
 
     def make_controller(self):

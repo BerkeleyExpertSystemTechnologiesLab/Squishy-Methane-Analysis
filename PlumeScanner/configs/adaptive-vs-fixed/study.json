@@ -6,7 +6,7 @@
     "P1": "static_corridor_segment_v2",
     "P2": "mass90_segment_v2",
     "P3": "evidence_gated_focus_loop_v3_candidate",
-    "P4": "age_rescan_v1"
+    "P4": "full_fov_recovery_reserve_v1_candidate"
   },
   "speeds": {
     "r025": {"target_ratio": 0.25, "mechanics_scale": 22.0},
@@ -28,6 +28,7 @@
   "duration_seconds": 60.0,
   "instrument": {"detector_capacity_hz": 500.0, "integration_seconds": 0.002},
   "simulated_noise_std": 0.05,
+  "recovery_reserve_seconds": 5.0,
   "development_seeds": [0, 1, 2, 3, 4],
   "sealed_seed_range_inclusive": [1000, 1019],
   "verify": {"speed": "r100", "size": "medium", "scenario": "continuous", "seed": 0},

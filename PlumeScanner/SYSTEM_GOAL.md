@@ -4,6 +4,14 @@ Last updated: 2026-12-01
 
 Overall status: `active`
 
+## Recovery-reserve candidate S1 (2026-12-01)
+
+The adaptive versus fixed study binds P4 to the opt-in
+[recovery reserve](docs/recovery-reserve.md) with 5 s of extra margin. P4
+checks a complete recovery scan from the candidate focus endpoint and the
+expected receipt time, using P3's shared sensing and belief model. The
+development matrix uses seeds 0–4. The held-out phase stays locked.
+
 ## Adaptive versus fixed scanning S0 (2026-12-01)
 
 S0 engineering verification is complete on `shulun/adaptive-vs-fixed`, based

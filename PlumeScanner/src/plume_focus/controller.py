@@ -47,6 +47,9 @@ class SensingController(AcquisitionController):
 
     @classmethod
     def from_session(cls, session: SensingSessionV1):
+        from plume_focus.recovery_reserve import RecoveryReserveScanner, RecoveryReserveSession
+        if isinstance(session, RecoveryReserveSession):
+            return RecoveryReserveScanner(session)
         from plume_focus.evidence_gated_loop import EvidenceGatedScanner, EvidenceGatedSession
         if isinstance(session, EvidenceGatedSession):
             return EvidenceGatedScanner(session)

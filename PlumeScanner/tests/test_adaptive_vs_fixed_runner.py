@@ -40,6 +40,8 @@ def test_declare_compiles_mechanics_without_running_cases(runner, monkeypatch, c
     assert result["planned_development_cases"] == 768
     assert result["planned_heldout_cases"] == 1818
     assert result["planned_heldout_cases_after_s3"] == 2418
+    assert result["policies"]["P4"] == "full_fov_recovery_reserve_v1_candidate"
+    assert result["recovery_reserve_seconds"] == 5
     assert result["causal_replay"]["development"]["planned_cases"] == 156
     assert result["causal_replay"]["heldout"]["planned_cases"] == 96
     half_life = result["model_decay_half_life_seconds"]
@@ -48,6 +50,21 @@ def test_declare_compiles_mechanics_without_running_cases(runner, monkeypatch, c
         assert level["compiled_ratio"] == pytest.approx(level["first_full_seconds"] / half_life)
         assert level["compiled_ratio"] == pytest.approx(level["target_ratio"], rel=.025)
         assert level["corridor_after_startup_seconds"] > 0
+
+
+def test_p4_uses_declared_reserve_and_common_p3_world(runner):
+    import adaptive_vs_fixed_experiment as experiment
+
+    study = experiment.load_study()
+    world = ("r400", "medium", "cessation", 0)
+    reference = experiment._build_case(study, "P3", *world)
+    reserve = experiment._build_case(study, "P4", *world)
+    assert reserve.session.reserve_seconds == study["recovery_reserve_seconds"] == 5
+    assert reserve.session.instrument.digest == reference.session.instrument.digest
+    assert reserve.session.settings == reference.session.settings
+    assert reserve.source == reference.source
+    assert reserve.wind == reference.wind
+    assert reserve.cessation_seconds == reference.cessation_seconds
 
 
 @pytest.mark.parametrize("stage", ["freeze", "heldout"])

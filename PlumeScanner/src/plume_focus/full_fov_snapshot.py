@@ -12,8 +12,10 @@ def _bindings():
     from plume_focus.full_fov_loop import FullFovController, FullFovSession
     from plume_focus.calibrated_scanner import CalibratedScanner, CalibrationSession
     from plume_focus.evidence_gated_loop import EvidenceGatedScanner, EvidenceGatedSession
+    from plume_focus.recovery_reserve import RecoveryReserveScanner, RecoveryReserveSession
     return {c.__name__:(c,s) for c,s in ((FullFovController,FullFovSession),
-        (CalibratedScanner,CalibrationSession),(EvidenceGatedScanner,EvidenceGatedSession))}
+        (CalibratedScanner,CalibrationSession),(EvidenceGatedScanner,EvidenceGatedSession),
+        (RecoveryReserveScanner,RecoveryReserveSession))}
 
 
 def capture_payload(controller):

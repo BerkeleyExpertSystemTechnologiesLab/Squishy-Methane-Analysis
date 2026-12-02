@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-01 — Add the opt-in S1 recovery reserve
+
+Register `full_fov_recovery_reserve_v1_candidate` as P4 in the declared
+development matrix. It checks the mechanically compiled return and full
+scan from the P3 focus endpoint, including both receipt lags and a declared
+5 s reserve. An insufficient budget triggers the normal FULL fallback with
+an explicit reason. The [policy note](docs/recovery-reserve.md) records
+the original half-speed cessation trace and the boundary rule.
+
 ## 2026-12-01 — Reuse exact evaluator truth and sample causal replay
 
 Use one evaluator truth per paired world in the adaptive versus fixed study.

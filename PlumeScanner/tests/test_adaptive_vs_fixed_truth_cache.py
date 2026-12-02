@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from plume_focus.adaptive_vs_fixed_policy import full_raster_config, shared_allocation_config
-from plume_focus.sensing_session import PolicyConfigV1
+from plume_focus.recovery_reserve_execution import recovery_reserve_config
 from plume_focus.sensing_session_v2 import PolicyConfigV2
 from test_adaptive_vs_fixed_policy import small_config
 
@@ -21,12 +21,12 @@ def experiment(monkeypatch):
 def test_paired_truth_preserves_exact_scores_and_causal_records(experiment, monkeypatch):
     coordinate = {"speed": "r025", "size": "medium", "scenario": "continuous", "seed": 0}
     gated = replace(small_config(), seed=coordinate["seed"])
-    configs = {"P0": full_raster_config(gated), "P3": gated}
+    configs = {"P0": full_raster_config(gated), "P3": gated, "P4": recovery_reserve_config(gated)}
     template = json.loads((experiment.ROOT / experiment.ALLOCATION).read_text())["session"]["policy"]
-    for policy, config_type in (("P1", PolicyConfigV2), ("P2", PolicyConfigV2), ("P4", PolicyConfigV1)):
-        allocation = {field.name: template[field.name] for field in fields(config_type)}
+    for policy in ("P1", "P2"):
+        allocation = {field.name: template[field.name] for field in fields(PolicyConfigV2)}
         allocation["policy_id"] = experiment.POLICIES[policy]
-        configs[policy] = shared_allocation_config(gated, config_type._from_fields(allocation))
+        configs[policy] = shared_allocation_config(gated, PolicyConfigV2._from_fields(allocation))
 
     study = {
         "development_seeds": [coordinate["seed"]],

@@ -160,6 +160,10 @@ class FullFovController(AcquisitionController):
     def _focus_mask(self, mask):
         return mask
 
+    def _focus_block_reason(self, path, remaining, receipt_lag):
+        """Optional budget gate on the selected focus path, before opening it."""
+        return None
+
     def _decorate_plan(self, plan, core):
         return plan
 
@@ -222,6 +226,7 @@ class FullFovController(AcquisitionController):
             return plan
 
         reason = "startup" if not self.startup_complete else "resume_full_scan"
+        focus_block_reason = None
         eligible = ()
         if self._full_missing is None:
             followup = self._plan_followup(now_seconds, tuple(current_position), remaining)
@@ -248,8 +253,12 @@ class FullFovController(AcquisitionController):
                 if len(candidate.samples) >= cfg.minimum_readings and candidate.duration_seconds+receipt_lag <= ceiling+1e-9:
                     best = candidate, tuple(np.flatnonzero(mask).tolist())
             if best is not None:
-                return result(best[0], "FOCUS", "signal_supported", eligible, core=best[1])
-            reason = "empty_focus_region" if not eligible else "focus_infeasible"
+                focus_block_reason = self._focus_block_reason(best[0], remaining, receipt_lag)
+                if focus_block_reason is None:
+                    return result(best[0], "FOCUS", "signal_supported", eligible, core=best[1])
+                reason = focus_block_reason
+            else:
+                reason = "empty_focus_region" if not eligible else "focus_infeasible"
         elif self._full_missing is None:
             reason = "signal_not_supported"
         if self._full_missing is None:
@@ -258,7 +267,7 @@ class FullFovController(AcquisitionController):
             self._return_pending = True
         path = compile(self._full_missing, self._return_pending)
         if path.duration_seconds+receipt_lag > remaining+1e-9:
-            return result(compile(np.zeros(shape, bool)), "NONE", "incomplete_full_scan_budget",
+            return result(compile(np.zeros(shape, bool)), "NONE", focus_block_reason or "incomplete_full_scan_budget",
                           eligible, path.duration_seconds+receipt_lag)
         return result(path, "FULL", reason, eligible, returning=self._return_pending)
 

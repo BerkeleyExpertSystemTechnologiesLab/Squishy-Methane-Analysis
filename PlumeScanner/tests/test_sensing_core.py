@@ -248,7 +248,7 @@ def test_controller_dependency_boundary():
                "sensing_session_v3", "motion_config", "motion_belief", "signal_distribution",
                "sensing_session_v4", "sensing_messages_v3", "sensing_risk", "sensing_policy_v4",
                "sensing_snapshot", "sensing_session_diagnostic", "sensing_session_v5", "sensing_messages_v4", "sensing_policy_v5",
-               "evidence_gate", "evidence_gated_loop", "evidence_gated_execution", "source_activity",
+               "evidence_gate", "evidence_gated_loop", "evidence_gated_execution", "recovery_reserve", "source_activity",
                "source_activity_forgetting", "evidence_refresh", "source_activity_refresh",
                "source_activity_refresh_forgetting", "c3_refresh", "local_evidence_refresh"}
     allowed = {
@@ -258,7 +258,8 @@ def test_controller_dependency_boundary():
         "full_fov_loop": {"acquisition", "physical_scan", "sensing_contracts", "sensing_session", "signal_belief", "signal_distribution", "sensing_messages_v2", "sensing_snapshot"},
         # READY serialization knows concrete lifecycle types, with no simulator,
         # evaluator, source, filesystem or media dependency. Acquisition stays pure.
-        "full_fov_snapshot": {"full_fov_loop", "calibrated_scanner", "evidence_gated_loop", "sensing_contracts", "evidence_gate", "sensing_snapshot"},
+        "full_fov_snapshot": {"full_fov_loop", "calibrated_scanner", "evidence_gated_loop", "recovery_reserve",
+                              "sensing_contracts", "evidence_gate", "sensing_snapshot"},
         "sensing_contracts": set(), "signal_belief": {"sensing_contracts"},
         "sensing_session": {"signal_belief", "sensing_contracts"},
         "sensing_session_v2": {"sensing_contracts", "sensing_session"},
@@ -274,6 +275,7 @@ def test_controller_dependency_boundary():
                                 "sensing_session", "signal_belief"},
         "evidence_gated_execution": {"calibration_execution", "evidence_gated_loop", "sensing_contracts",
                                      "sensing_session"},
+        "recovery_reserve": {"evidence_gated_loop", "physical_scan", "sensing_contracts"},
         "source_activity": {"calibrated_scanner", "full_fov_loop", "sensing_contracts", "sensing_session",
                             "signal_belief"},
         "source_activity_forgetting": {"calibrated_scanner", "calibration_execution", "full_fov_loop",

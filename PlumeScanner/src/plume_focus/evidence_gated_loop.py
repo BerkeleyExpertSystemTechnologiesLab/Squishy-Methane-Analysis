@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, fields
+from typing import ClassVar
 
 from plume_focus.calibrated_scanner import CalibratedScanner, CalibrationSession, CalibrationSettings
 from plume_focus.evidence_gate import (
@@ -47,8 +48,9 @@ class EvidenceGateSettings(CalibrationSettings):
 @dataclass(frozen=True)
 class EvidenceGatedSession(CalibrationSession):
     """Same estimator binding as the calibrated candidate, different mode gate."""
+    _POLICY_ID: ClassVar[str] = EVIDENCE_GATE_POLICY_ID
     settings: EvidenceGateSettings
-    policy_id: str = EVIDENCE_GATE_POLICY_ID
+    policy_id: str = _POLICY_ID
 
     def __post_init__(self):
         if not isinstance(self.settings, EvidenceGateSettings):
@@ -60,7 +62,7 @@ class EvidenceGatedSession(CalibrationSession):
             self.source_position, self.home_yx, self.transport_id, clock_origin=self.clock_origin)
         for name in ("instrument", "model", "source_position", "home_yx"):
             object.__setattr__(self, name, getattr(original, name))
-        if self.policy_id != EVIDENCE_GATE_POLICY_ID or self.formulation_id != FORMULATION_ID:
+        if self.policy_id != self._POLICY_ID or self.formulation_id != FORMULATION_ID:
             raise ValueError("Unsupported evidence-gated session binding.")
         if self.half_life_seconds is not None:
             finite("half life", self.half_life_seconds, positive=True)
