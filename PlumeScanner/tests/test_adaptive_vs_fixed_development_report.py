@@ -11,6 +11,23 @@ import pytest
 def test_development_report_validates_pairs_and_writes_stamped_outputs(monkeypatch, tmp_path):
     pytest.importorskip("matplotlib")
     image_module = pytest.importorskip("PIL.Image")
+    from matplotlib.figure import Figure
+
+    original_savefig = Figure.savefig
+
+    def check_plot(figure, *args, **kwargs):
+        panels = figure.axes[:-1]
+        assert len(panels) == 8
+        assert [axis.get_title().splitlines()[0] for axis in panels[:4]] == [
+            "P2 vs P0", "P3 vs P0", "P4 vs P0", "P4 vs P3",
+        ]
+        assert [axis.get_ylabel() for axis in panels[::4]] == ["Continuous", "Cessation"]
+        assert [axis.texts[0].get_text() for axis in panels[:4]] == [
+            "+16.0%", "-16.0%*", "-24.0%*", "-9.5%",
+        ]
+        return original_savefig(figure, *args, **kwargs)
+
+    monkeypatch.setattr(Figure, "savefig", check_plot)
     scripts = Path(__file__).resolve().parents[1] / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
     spec = spec_from_file_location("development_report", scripts / "report-adaptive-vs-fixed-development.py")

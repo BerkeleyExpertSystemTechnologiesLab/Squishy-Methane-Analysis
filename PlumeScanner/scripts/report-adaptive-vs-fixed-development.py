@@ -170,47 +170,77 @@ def render_regime(rows, study):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
 
-    mechanism = {
-        (row["scenario"], row["size"], row["speed"]): row
-        for row in rows if row["comparison_role"] == "recovery_contrast"
+    comparisons = {
+        ("P2", "P0"): "Signal-driven path",
+        ("P3", "P0"): "Evidence-triggered focus",
+        ("P4", "P0"): "Recovery reserve",
+        ("P4", "P3"): "Incremental reserve effect",
     }
-    scenes = [scene for scene in study["scenarios"] if any(key[0] == scene for key in mechanism)]
+    lookup = {
+        (row["scenario"], row["size"], row["speed"], row["candidate"], row["reference"]): row
+        for row in rows if row["comparison_role"] != "blank_diagnostic"
+    }
+    scenes = [scene for scene in study["scenarios"] if any(key[0] == scene for key in lookup)]
     speeds = sorted(study["speeds"], key=lambda speed: study["speeds"][speed]["target_ratio"])
     sizes = sorted(study["sizes"], key=study["sizes"].get, reverse=True)
     magnitudes = [
-        abs(row["relative_mean_paired_delta_percent"]) for row in mechanism.values()
-        if row["relative_mean_paired_delta_percent"] is not None
+        abs(row["relative_mean_paired_delta_percent"]) for key, row in lookup.items()
+        if key[-2:] in comparisons and row["relative_mean_paired_delta_percent"] is not None
     ]
     limit = max([1.0, *magnitudes])
-    fig = Figure(figsize=(10.8, 7.5), layout="constrained", facecolor="#ffffff")
+    fig = Figure(figsize=(13.5, 2.1 * len(scenes) + 1.7), layout="constrained", facecolor="#ffffff")
     FigureCanvasAgg(fig)
-    axes = fig.subplots(math.ceil(len(scenes) / 2), 2, squeeze=False).ravel()
-    fig.suptitle(f"{WATERMARK}\nRecovery reserve (P4) compared with P3", fontsize=18, fontweight="bold")
-    for axis, scene in zip(axes, scenes):
-        values = np.full((len(sizes), len(speeds)), np.nan)
-        for iy, size in enumerate(sizes):
-            for ix, speed in enumerate(speeds):
-                row = mechanism.get((scene, size, speed))
-                value = row["relative_mean_paired_delta_percent"] if row else None
-                if value is not None:
-                    values[iy, ix] = value
-                label = f"{value:+.1f}%" if value is not None else (
-                    f"Δ {row['mean_paired_delta_j_over_t']:+.2g}" if row else "—"
-                )
-                color = "#ffffff" if value is not None and abs(value) > 0.62 * limit else "#182632"
-                axis.text(ix, iy, label, ha="center", va="center", fontsize=11, color=color)
-        axis.set_facecolor("#e9eef2")
-        image = axis.imshow(values, vmin=-limit, vmax=limit, cmap="RdBu_r", aspect="auto", interpolation="none")
-        axis.set_title(scene.replace("_", " ").capitalize(), color="#182632", fontweight="bold")
-        axis.set_xticks(range(len(speeds)), [f"{study['speeds'][key]['target_ratio']:g}" for key in speeds])
-        axis.set_yticks(range(len(sizes)), [key.capitalize() for key in sizes])
-        axis.set_xlabel("Nominal full-sweep time ratio")
-        axis.set_ylabel("Plume width")
-    for axis in axes[len(scenes):]:
-        axis.set_axis_off()
-    fig.colorbar(image, ax=list(axes[:len(scenes)]), fraction=0.045, pad=0.025, label="Mean paired J/T change relative to P3 (%)")
-    fig.supxlabel("Lower J/T is better. Each shown cell pairs the declared development seeds. — undeclared cell.",
-                  fontsize=9, color="#46515b")
+    axes = fig.subplots(len(scenes), len(comparisons), sharex=True, sharey=True, squeeze=False)
+    fig.suptitle(f"{WATERMARK}\nPaired reconstruction error by scene, plume width and scan timing",
+                 fontsize=16, fontweight="bold", color="#182632")
+    for scene_index, scene in enumerate(scenes):
+        for column, ((candidate, reference), description) in enumerate(comparisons.items()):
+            axis = axes[scene_index, column]
+            axis.set_facecolor("#e9eef2")
+            values = np.full((len(sizes), len(speeds)), np.nan)
+            image = axis.imshow(values, vmin=-limit, vmax=limit, cmap="RdBu_r",
+                                aspect="auto", interpolation="none")
+            for iy, size in enumerate(sizes):
+                for ix, speed in enumerate(speeds):
+                    key = (scene, size, speed, candidate)
+                    row = lookup.get((*key, reference))
+                    value = row["relative_mean_paired_delta_percent"] if row else None
+                    label = "—"
+                    color = "#182632"
+                    if value is not None:
+                        values[iy, ix] = value
+                        label = "0.0%" if abs(value) < 0.05 else f"{value:+.1f}%"
+                        red, green, blue, _ = image.cmap(image.norm(value))
+                        if 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.45:
+                            color = "#ffffff"
+                    elif row:
+                        label = f"Δ {row['mean_paired_delta_j_over_t']:+.2g}"
+                    if reference == "P0" and all(
+                        lookup.get((*key, fixed), {}).get("classification") == "improved"
+                        for fixed in ("P0", "P1")
+                    ):
+                        label += "*"
+                    axis.text(ix, iy, label, ha="center", va="center", fontsize=10, color=color)
+            image.set_data(values)
+            for spine in axis.spines.values():
+                spine.set_color("#bac6cf")
+            axis.tick_params(axis="both", which="both", length=0, colors="#46515b")
+            if scene_index == 0:
+                axis.set_title(f"{candidate} vs {reference}\n{description}",
+                               fontsize=11, color="#182632", fontweight="bold")
+            if column == 0:
+                title = scene.replace("_", " ").capitalize()
+                axis.set_ylabel(title, fontsize=10, color="#182632", fontweight="bold")
+                axis.set_yticks(range(len(sizes)), [key.capitalize() for key in sizes])
+            if scene_index == len(scenes) - 1:
+                axis.set_xticks(range(len(speeds)), [f"{study['speeds'][key]['target_ratio']:g}" for key in speeds])
+    fig.colorbar(image, ax=list(axes.ravel()), fraction=0.025, pad=0.02,
+                 label="Mean paired J/T change relative to reference (%)")
+    fig.supylabel("Plume width", fontsize=10, color="#46515b")
+    fig.supxlabel("Nominal full-sweep time ratio (r)\n"
+                  "Lower J/T is better. * Meets the improvement criterion against P0 and P1. "
+                  "— Undeclared cell. Δ Absolute difference if the reference is zero.",
+                  fontsize=10, color="#46515b")
     data = io.BytesIO()
     fig.savefig(data, format="png", dpi=165, metadata={"Title": WATERMARK})
     return data.getvalue()
