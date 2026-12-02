@@ -10,3 +10,5 @@ data/recorded/metadata/usu-uinta-ogi/*.json -text
 # All frozen JSON lineage uses byte hashes. Preserve CRLF where it was declared.
 # Retain normal whitespace checks while recognizing CRLF line terminators.
 *.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
+configs/adaptive-vs-fixed/SHA256SUMS -text
+docs/studies/adaptive-vs-fixed/DECLARATION.md -text whitespace=trailing-space,space-before-tab,cr-at-eol

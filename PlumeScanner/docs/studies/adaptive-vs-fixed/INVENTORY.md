@@ -1,6 +1,6 @@
 # 自适应与固定扫描策略盘点
 
-盘点基于 `shulun/source-activity-evidence-refresh` 的 `acd8d60161d4e53cc7a358b80daac151e9e93770`。下表记录代码接口及本轮适配决定。比较框架统一使用 coarse-demo 的列扫仪器、合成真值入口和因果在线 `J/T`。
+盘点基于 `shulun/source-activity-evidence-refresh` 的 `acd8d60161d4e53cc7a358b80daac151e9e93770`。下表记录代码接口及本轮适配决定。比较框架以 coarse-demo 的扫描格点、孔径和合成真值入口为参考，使用共同的列扫编译器和因果在线 `J/T`。各档速度及新的合成采集参数见 [实验声明](DECLARATION.md)。
 
 | 仓库里的策略 | 原有 session / 运行入口 | 接入本轮的方式与决定 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 | Fresh evidence / source activity refresh 适配器 | `EvidenceRefreshScanner`、`SourceActivityRefreshScanner` 及显式候选构造器 | 接受调用方给定的坐标、截止期及新鲜度。现有运行器没有对等的调用方与请求重放协议。先保留 API，待定义双方共享的请求过程再比较。 |
 | `adaptive-predictive`、`static-source-corridor`、`last-observed-likelihood`、`zero-motion-posterior`、`constant-velocity` | `scan_policies.py` 的旧 `ScanPolicy` / `ScanBudget` 接口 | 工作于旧光栅预算和观测/预测消息，不直接返回记账后的顺序物理路径。需重新声明预算、时间戳与 acquisition 适配器，当前用已有物理版基线。 |
 
-P0–P4 使用同一到达时间更新、全 FoV 启动、实际收据及共同评估终点。P1、P2、P4 的原生算法在共享衰减 belief 上执行，历史报告继续对应各自的原生会话。几何编译走 [`compile_physical_scan`](../../../src/plume_focus/physical_scan.py)，`compile_profile_scan` 仅包装它的结果。各次运行的策略角色、规则参数和会话身份都要进入配置或可重放记录。
+P0–P4 使用同一到达时间更新、全 FoV 启动、实际收据及共同评估终点。P1、P2、P4 的原生算法在共享衰减 belief 上执行，历史报告继续对应各自的原生会话。P1 的走廊几何为预定规则，P4 用实际采样年龄分配复扫。P2 和 P3 根据估计或读数决定聚焦。几何编译走 [`compile_physical_scan`](../../../src/plume_focus/physical_scan.py)，`compile_profile_scan` 包装它的结果。各次运行的策略角色、规则参数和会话身份都进入配置或可重放记录。
 
 ### 核对依据
 

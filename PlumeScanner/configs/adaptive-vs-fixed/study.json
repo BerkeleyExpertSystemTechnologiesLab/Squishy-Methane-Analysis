@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "artifact_type": "adaptive_vs_fixed_study_v1",
+  "policies": {
+    "P0": "full_raster",
+    "P1": "static_corridor_segment_v2",
+    "P2": "mass90_segment_v2",
+    "P3": "evidence_gated_focus_loop_v3_candidate",
+    "P4": "age_rescan_v1"
+  },
+  "speeds": {
+    "r025": {"target_ratio": 0.25, "mechanics_scale": 22.0},
+    "r050": {"target_ratio": 0.5, "mechanics_scale": 11.0},
+    "r100": {"target_ratio": 1.0, "mechanics_scale": 5.5},
+    "r200": {"target_ratio": 2.0, "mechanics_scale": 2.75},
+    "r400": {"target_ratio": 4.0, "mechanics_scale": 1.375}
+  },
+  "sizes": {
+    "small": 0.5,
+    "medium": 1.0,
+    "large": 2.0
+  },
+  "scenarios": {
+    "continuous": {"wind_scale": 1.0, "rotation_degrees": 0.0, "matched_wind": true, "signal_scale": 1.0, "cessation_seconds": null},
+    "moving": {"wind_scale": 1.0, "rotation_degrees": 30.0, "matched_wind": true, "signal_scale": 1.0, "cessation_seconds": null},
+    "cessation": {"wind_scale": 1.0, "rotation_degrees": 0.0, "matched_wind": true, "signal_scale": 1.0, "cessation_seconds": 30.0},
+    "blank": {"wind_scale": 1.0, "rotation_degrees": 0.0, "matched_wind": true, "signal_scale": 0.0, "cessation_seconds": null},
+    "wind_mismatch": {"wind_scale": 1.5, "rotation_degrees": 0.0, "matched_wind": false, "signal_scale": 1.0, "cessation_seconds": null}
+  },
+  "duration_seconds": 60.0,
+  "instrument": {"detector_capacity_hz": 500.0, "integration_seconds": 0.002},
+  "simulated_noise_std": 0.05,
+  "development_seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+  "sealed_seed_range_inclusive": [1000, 1029],
+  "verify": {"speed": "r200", "size": "medium", "scenario": "continuous", "seed": 0},
+  "analysis": {
+    "adaptive_arms": ["P2", "P3"],
+    "fixed_arms": ["P0", "P1"],
+    "practical_fraction_of_mean_baseline": 0.01,
+    "paired_bootstrap_replicates": 10000,
+    "bootstrap_rng_seed": 271828,
+    "confidence_level": 0.95
+  }
+}

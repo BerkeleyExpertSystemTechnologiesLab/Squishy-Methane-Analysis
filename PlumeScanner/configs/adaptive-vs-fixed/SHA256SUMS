@@ -1,0 +1,4 @@
+f170a99fa302ac89a921068f632105aa87c13297f2324bd666127d9bb9e9cb54  docs/studies/adaptive-vs-fixed/DECLARATION.md
+d14d74e4c3d670c8544facac24449cc591b4a3bc31fd621f253cd1a4ff83d99a  configs/adaptive-vs-fixed/study.json
+e6bcf97b1f5f16837290ff96f00fee52e60a049cd88d41fc88faa7a5ac081e08  configs/evidence-gated-focus/coarse-demo.json
+b5cb22e32b9dbd7747a456eabaf9249f009d9d0ebc25ec0e26218e487bc36ead  configs/sensing-v2/coarse-full-startup.json

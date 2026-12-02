@@ -1,19 +1,25 @@
 # Plume Focus Living System Goal
 
-Last updated: 2026-11-12
+Last updated: 2026-12-01
 
 Overall status: `active`
 
-## Adaptive versus fixed scanning S0 (2026-11-24)
+## Adaptive versus fixed scanning S0 (2026-12-01)
 
-Status: `active`. Starting revision `acd8d60161d4e53cc7a358b80daac151e9e93770`,
-branch `shulun/adaptive-vs-fixed`. S0 aligns the five policies on one physical
-instrument family, causal simulator and reconstruction evaluation. It defines
-the experimental rules and their hashes before comparative development,
-then checks one development seed for P0 and P3. See the
-[policy inventory](docs/studies/adaptive-vs-fixed/INVENTORY.md).
-The new held-out partition is sealed until the S4 freeze. The comparative
-claim remains `not_demonstrated`.
+S0 engineering verification is complete on `shulun/adaptive-vs-fixed`, based
+on `acd8d60161d4e53cc7a358b80daac151e9e93770`. The five policies share a
+calibrated estimator, full-scene startup, charged mechanics and a 60 s causal
+reconstruction horizon. The [policy inventory](docs/studies/adaptive-vs-fixed/INVENTORY.md)
+and [study declaration](docs/studies/adaptive-vs-fixed/DECLARATION.md) document
+the opt-in adapters, synthetic instrument axes, configuration hashes and
+proposed paired analysis.
+
+The P0/P3 development reference pair (seed 0, nominal ratio 2, medium width,
+continuous source) had identical startup evidence and both causal losses
+replayed. With truth construction and execution, the CPU times were 68.31 s
+and 61.29 s, respectively. The full development matrix awaits a decision on
+the compute budget. The held-out partition remains sealed until the S4 freeze.
+The comparative claim remains `not_demonstrated`.
 
 ## Local known-source check with B1 (2026-11-12)
 

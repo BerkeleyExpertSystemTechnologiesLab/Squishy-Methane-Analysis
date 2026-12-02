@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-01 — Declare the adaptive versus fixed scanning comparison
+
+Add an opt-in study on `shulun/adaptive-vs-fixed` from `acd8d60`. P0 and P3 use
+the existing calibrated full-FoV loop. Three adapters reuse historical rules
+for the fixed corridor, mass-90% focusing, and age-based column refresh. The
+shared causal execution uses a charged full-scene startup and a fixed 60 s
+evaluation horizon. The [declaration](docs/studies/adaptive-vs-fixed/DECLARATION.md)
+records two axes, five scenarios, the hash manifest, the seed partition and
+the planned paired analysis.
+
+The runner validates the declared mechanics and records a same-world P0/P3
+verification pair. That pair shares the startup path, delivered readings and
+receipt, and both runs pass causal-loss replay. The local Windows suite passes
+660 tests, up from 651 at the starting checkpoint. Development supports paired
+sharding and resume. Freeze and held-out execution are disabled during S0.
+The scientific comparison remains `not_demonstrated`.
+
 ## 2026-11-12 — Known-source check with the B1 belief
 
 Add `SourceActivityRefreshScanner` as an explicit candidate on

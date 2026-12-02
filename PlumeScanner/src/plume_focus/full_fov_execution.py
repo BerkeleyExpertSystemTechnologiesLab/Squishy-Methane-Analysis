@@ -175,6 +175,9 @@ def verify_replay(record,*,truth=None):
 
 
 def decode_config(value):
+    if value.get('message_type')=='SharedAllocationRunConfig':
+        from plume_focus.adaptive_vs_fixed_policy import SharedAllocationRunConfig
+        return SharedAllocationRunConfig.from_dict(value)
     if value.get('message_type')=='EvidenceGatedRunConfig':
         from plume_focus.evidence_gated_execution import EvidenceGatedRunConfig
         return EvidenceGatedRunConfig.from_dict(value)
