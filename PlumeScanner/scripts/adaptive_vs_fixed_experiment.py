@@ -134,16 +134,27 @@ def load_study():
     return study
 
 
-def _check_case(study, policy, speed, size, scenario, seed):
-    seeds = study["development_seeds"]
-    if type(seed) is not int or seed not in DEVELOPMENT_SEEDS or seed not in seeds:
-        raise ValueError("Execution accepts declared development seeds only.")
-    if policy not in POLICIES or not any(
+def _check_case(study, policy, speed, size, scenario, seed, stage="development"):
+    """Accept only a declared case of the named phase; held-out needs an explicit stage."""
+    if stage == "development":
+        seeds = study["development_seeds"]
+        if type(seed) is not int or seed not in DEVELOPMENT_SEEDS or seed not in seeds:
+            raise ValueError("Execution accepts declared development seeds only.")
+        policies = POLICIES
+    elif stage == "heldout":
+        low, high = study["sealed_seed_range_inclusive"]
+        seeds = list(range(low, high + 1))
+        if type(seed) is not int or seed in DEVELOPMENT_SEEDS or seed not in seeds:
+            raise ValueError("Held-out execution accepts sealed seeds only.")
+        policies = HELDOUT_POLICIES
+    else:
+        raise ValueError(f"Unknown execution stage: {stage}.")
+    if policy not in policies or not any(
         policy in group["policies"] and speed in group["speeds"] and size in group["sizes"]
         and scenario in group["scenarios"] and seed in seeds[:group.get("seed_count")]
-        for group in study["matrix"]["development"]
+        for group in study["matrix"][stage]
     ):
-        raise ValueError("Case is outside the declared development matrix.")
+        raise ValueError(f"Case is outside the declared {stage} matrix.")
 
 
 def _instrument(reference, study, speed):
@@ -342,9 +353,16 @@ class TruthCache:
         return truth, False
 
 
-def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_cache=None, replay=False):
-    """Run one declared development case and optionally replay its causal evidence."""
-    _check_case(study, policy, speed, size, scenario, seed)
+def run_case(study, policy, speed, size, scenario, seed, *, verify=False, truth_cache=None, replay=False,
+             stage="development"):
+    """Run one declared case of the named phase and optionally replay its causal evidence.
+
+    Held-out cases run only with ``stage="heldout"``; the study runner passes it
+    after checking the recorded freeze. Case construction and scoring are shared.
+    """
+    _check_case(study, policy, speed, size, scenario, seed, stage)
+    if verify and stage != "development":
+        raise ValueError("Replay verification is restricted to the declared development reference pair.")
     if verify and (policy not in ("P0", "P3") or study["verify"] != {
         "speed": speed, "size": size, "scenario": scenario, "seed": seed,
     }):

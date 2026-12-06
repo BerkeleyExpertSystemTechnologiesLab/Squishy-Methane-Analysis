@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timezone
+from functools import partial
 from hashlib import sha256
 from importlib import metadata
 import json
@@ -22,6 +23,14 @@ JOB_KEYS = ("policy", "speed", "size", "scenario", "seed")
 WORLD_KEYS = JOB_KEYS[1:]
 REPLAY_SELECTION = "lowest_seed_per_cell"
 THREAD_VARIABLES = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
+FREEZE_SCHEMA = "adaptive-vs-fixed-freeze-v1"
+FREEZE_RECORD = Path("freeze") / "FREEZE.json"
+# Scores and execution outcomes that the frozen engine must reproduce exactly.
+REPRODUCTION_FIELDS = (
+    "configuration_sha256", "startup_sha256", "duration_seconds", "j_over_t", "j", "scan_modes",
+    "delivered_readings", "completed_full_scans", "last_receipt_seconds", "termination",
+    "recovery_reserve_rejections",
+)
 
 
 def digest(path):
@@ -65,6 +74,15 @@ def invocation():
         "head": git("rev-parse", "HEAD"),
         "git_status": git("status", "--porcelain=v1", "--untracked-files=all"),
     }
+
+
+def tracked_changes():
+    return git("status", "--porcelain=v1", "--untracked-files=no")
+
+
+def untracked_files():
+    listing = git("ls-files", "--others", "--exclude-standard", "-z")
+    return {name: digest(ROOT / name) for name in sorted(filter(None, listing.split("\0")))}
 
 
 def write_new_json(path, value):
@@ -161,13 +179,13 @@ def stage_signature(identity, replay):
     return study_digest({"provenance": identity, "causal_replay": replay})
 
 
-def stage_manifest(stage_path, stage, study, groups, shards, run):
+def stage_manifest(stage_path, stage, study, groups, shards, run, extra=None):
     identity = provenance(study)
     replay = replay_plan(study, groups, stage)
     metadata_record = {
         "schema": SCHEMA, "stage": stage, "study_signature": stage_signature(identity, replay),
         "planned_cases": sum(map(len, groups)), "shards": shards, "provenance": identity,
-        "causal_replay": replay,
+        "causal_replay": replay, **(extra or {}),
     }
     path = stage_path / "manifest.json"
     try:
@@ -188,7 +206,7 @@ def execute_groups(stage_path, groups, study, manifest, run, *, resume, run_case
         existing = next((record_path(stage_path, job) for group in groups for job in group
                          if record_path(stage_path, job).exists()), None)
         if existing is not None:
-            raise FileExistsError(f"Existing case {existing}. Use --resume for development.")
+            raise FileExistsError(f"Existing case {existing}. Use --resume to continue.")
     for group in groups:
         replay = world_key(group[0]) in replay_worlds
         cache = None
@@ -275,6 +293,142 @@ def development_stage(study, output, args, run_case, make_truth_cache, groups):
     }
 
 
+def run_tests(basetemp):
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--basetemp={basetemp}"]
+    completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+    lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
+    summary = lines[-1] if lines else ""
+    if completed.returncode != 0:
+        raise ValueError(f"Test suite failed before the freeze: {summary or completed.returncode}.")
+    return {"command": command, "returncode": completed.returncode, "summary": summary}
+
+
+def reproduce_development(study, stage_path, manifest, run_case, make_truth_cache):
+    """Rerun the declared development reference pair with the code being frozen."""
+    replay_worlds = {world_key(world) for world in manifest["causal_replay"]["worlds"]}
+    cache = make_truth_cache()
+    rows = []
+    for job in verify_jobs(study):
+        path = record_path(stage_path, job)
+        recorded = read_result(path, job, manifest["study_signature"], world_key(job) in replay_worlds)
+        result = run_case(study, **job, verify=False, truth_cache=cache, replay=True)
+        differing = [key for key in REPRODUCTION_FIELDS if result.get(key) != recorded.get(key)]
+        if differing or result.get("replayed_causal_loss") is not True:
+            raise ValueError(f"Frozen code does not reproduce development case {job}: {differing or 'replay'}.")
+        rows.append({
+            **job, "recorded_artifact_sha256": digest(path), "matched_fields": list(REPRODUCTION_FIELDS),
+            "replayed_causal_loss": True, "wall_seconds": result["wall_seconds"],
+        })
+    return rows
+
+
+def freeze_stage(study, output, args, run_case, make_truth_cache, planned_groups):
+    """Check the development evidence and record the identity that held-out execution must match."""
+    if tracked_changes():
+        raise ValueError("Tracked files differ from the committed tree; commit before the freeze.")
+    path = output / FREEZE_RECORD
+    if path.exists():
+        raise FileExistsError(f"A freeze is already recorded: {path}.")
+    identity = provenance(study)
+    stage_path = output / "development"
+    development = list(planned_groups(study, "development"))
+    progress = report_stage(stage_path, "development", study, development)
+    replay = progress["causal_replay"]
+    if progress["status"] != "complete" or replay["recorded_cases"] != replay["planned_cases"]:
+        raise ValueError(f"Development is {progress['status']} ({progress['recorded_cases']}/"
+                         f"{progress['planned_cases']}); freeze requires the complete run.")
+    manifest = read_json(stage_path / "manifest.json")
+    if manifest["provenance"].get("input_sha256") != identity["input_sha256"]:
+        raise ValueError("Development inputs differ from the study being frozen.")
+    heldout = list(planned_groups(study, "heldout"))
+    heldout_replay = replay_plan(study, heldout, "heldout")
+    tests = run_tests(args.pytest_basetemp)
+    reproduction = reproduce_development(study, stage_path, manifest, run_case, make_truth_cache)
+    prior_code = manifest["provenance"].get("code_sha256", {})
+    record = {
+        "schema": FREEZE_SCHEMA,
+        "frozen_at_utc": datetime.now(timezone.utc).isoformat(),
+        "commit": git("rev-parse", "HEAD"),
+        "branch": git("branch", "--show-current"),
+        "provenance": identity,
+        "development": {
+            "status": progress["status"],
+            "planned_cases": progress["planned_cases"],
+            "recorded_cases": progress["recorded_cases"],
+            "planned_replay_cases": replay["planned_cases"],
+            "recorded_replay_cases": replay["recorded_cases"],
+            "manifest_sha256": digest(stage_path / "manifest.json"),
+            "study_signature": manifest["study_signature"],
+            "producing_commit": manifest.get("initial_invocation", {}).get("head"),
+            "code_sha256": prior_code,
+            "changed_code": sorted(name for name in set(prior_code) | set(identity["code_sha256"])
+                                   if prior_code.get(name) != identity["code_sha256"].get(name)),
+            "reproduction": reproduction,
+        },
+        "tests": tests,
+        "heldout": {
+            "planned_cases": sum(map(len, heldout)),
+            "paired_worlds": len(heldout),
+            "policies": sorted({job["policy"] for group in heldout for job in group}),
+            "sealed_seed_range_inclusive": study["sealed_seed_range_inclusive"],
+            "added_after_s3_not_run": study["matrix"].get("heldout_added_after_s3", []),
+            "causal_replay": heldout_replay,
+        },
+        "analysis": study["analysis"],
+        "untracked_files": untracked_files(),
+        "invocation": invocation(),
+    }
+    write_new_json(path, record)
+    return {
+        "stage": "freeze", "status": "recorded", "output": str(path), "freeze_sha256": digest(path),
+        "commit": record["commit"], "tests": tests["summary"],
+        "reproduced_development_cases": len(reproduction),
+        "heldout_planned_cases": record["heldout"]["planned_cases"],
+        "heldout_replay_cases": heldout_replay["planned_cases"],
+    }
+
+
+def load_freeze(output, study):
+    """Return the recorded freeze if the current study, code and environment match it exactly."""
+    path = output / FREEZE_RECORD
+    if not path.exists():
+        raise ValueError(f"Held-out execution requires a recorded freeze: {path}.")
+    freeze = read_json(path)
+    frozen = freeze.get("provenance")
+    if freeze.get("schema") != FREEZE_SCHEMA or not isinstance(frozen, dict):
+        raise ValueError(f"Unrecognized freeze record: {path}.")
+    identity = provenance(study)
+    differing = sorted(key for key in set(identity) | set(frozen) if frozen.get(key) != identity.get(key))
+    if differing:
+        raise ValueError(f"Study, code or environment differs from the freeze ({', '.join(differing)}).")
+    return freeze, digest(path)
+
+
+def heldout_stage(study, output, args, run_case, make_truth_cache, groups):
+    if tracked_changes():
+        raise ValueError("Tracked files differ from the committed tree; held-out execution needs the frozen commit.")
+    _, freeze_sha256 = load_freeze(output, study)
+    if args.shards > len(groups):
+        raise ValueError(f"--shards exceeds the {len(groups)} paired held-out groups.")
+    shard_groups = [group for index, group in enumerate(groups) if index % args.shards == args.shard]
+    stage_path = output / "heldout"
+    run = invocation()
+    manifest = stage_manifest(stage_path, "heldout", study, groups, args.shards, run,
+                              extra={"freeze_sha256": freeze_sha256})
+    recorded = execute_groups(stage_path, shard_groups, study, manifest, run, resume=args.resume,
+                              run_case=partial(run_case, stage="heldout"),
+                              make_truth_cache=make_truth_cache)
+    # Counts only: held-out scores are read by the declared report after every case completes.
+    return {
+        "stage": "heldout", "status": "shard_complete", "output": str(stage_path),
+        "shard": args.shard, "shards": args.shards, "shard_cases": len(recorded),
+        "study_cases": manifest["planned_cases"],
+        "recorded_case_wall_seconds": sum(row["wall_seconds"] for row in recorded),
+        "recorded_replay_cases": sum(row["replayed_causal_loss"] for row in recorded),
+    }
+
+
 def report_stage(stage_path, stage, study, groups):
     planned = sum(map(len, groups))
     replay = replay_plan(study, groups, stage)
@@ -315,16 +469,23 @@ def report_stage(stage_path, stage, study, groups):
 
 def report(study, output, planned_groups):
     heldout = list(planned_groups(study, "heldout"))
+    freeze_path = output / FREEZE_RECORD
+    if freeze_path.exists():
+        # Progress counts only; no held-out score is read here.
+        heldout_summary = {**report_stage(output / "heldout", "heldout", study, heldout),
+                           "freeze_sha256": digest(freeze_path)}
+    else:
+        heldout_summary = {
+            "status": "locked_before_freeze",
+            "planned_cases": sum(map(len, heldout)),
+            "causal_replay": {**replay_plan(study, heldout, "heldout"), "recorded_cases": 0},
+        }
     return {
         "output": str(output),
         "verify": report_stage(output / "verify", "verify", study, [verify_jobs(study)]),
         "development": report_stage(output / "development", "development", study,
                                     list(planned_groups(study, "development"))),
-        "heldout": {
-            "status": "locked_before_freeze",
-            "planned_cases": sum(map(len, heldout)),
-            "causal_replay": {**replay_plan(study, heldout, "heldout"), "recorded_cases": 0},
-        },
+        "heldout": heldout_summary,
     }
 
 
@@ -339,15 +500,20 @@ def main():
     development.add_argument("--shard", type=int, default=0, help="Zero-based shard index.")
     development.add_argument("--shards", type=int, default=4, help="Total number of shards (default: %(default)s).")
     development.add_argument("--resume", action="store_true", help="Reuse matching completed cases.")
-    phases.add_parser("freeze", help="Reserved for a later author-approved freeze.")
-    phases.add_parser("heldout", help="Locked until a later author-approved freeze.")
+    freeze = phases.add_parser("freeze", help="Check development, tests and reproduction, then record the freeze.")
+    freeze.add_argument("--output", type=Path, required=True, help="Root directory shared with development.")
+    freeze.add_argument("--pytest-basetemp", type=Path, required=True,
+                        help="Temporary directory for the test suite; pytest replaces it.")
+    heldout = phases.add_parser("heldout", help="Run a shard of the sealed matrix after the recorded freeze.")
+    heldout.add_argument("--output", type=Path, required=True, help="Root directory holding the freeze record.")
+    heldout.add_argument("--shard", type=int, default=0, help="Zero-based shard index.")
+    heldout.add_argument("--shards", type=int, default=4, help="Total number of shards (default: %(default)s).")
+    heldout.add_argument("--resume", action="store_true", help="Reuse matching completed cases.")
     report_parser = phases.add_parser("report", help="Inspect existing artifacts without running experiments.")
     report_parser.add_argument("--output", type=Path, required=True, help="Directory to inspect.")
     args = parser.parse_args()
 
-    if args.phase in ("freeze", "heldout"):
-        parser.error(f"{args.phase} is disabled before the author-approved freeze.")
-    if args.phase == "development" and not 0 <= args.shard < args.shards:
+    if args.phase in ("development", "heldout") and not 0 <= args.shard < args.shards:
         parser.error("--shards must be positive and --shard must be from 0 to --shards minus 1.")
 
     from adaptive_vs_fixed_experiment import TruthCache, describe_study, load_study, planned_groups, run_case
@@ -367,9 +533,14 @@ def main():
             output = args.output.resolve()
             if args.phase == "verify":
                 result = verify_stage(study, output, run_case, TruthCache)
-            else:
+            elif args.phase == "freeze":
+                result = freeze_stage(study, output, args, run_case, TruthCache, planned_groups)
+            elif args.phase == "development":
                 groups = list(planned_groups(study, "development"))
                 result = development_stage(study, output, args, run_case, TruthCache, groups)
+            else:
+                groups = list(planned_groups(study, "heldout"))
+                result = heldout_stage(study, output, args, run_case, TruthCache, groups)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, sort_keys=True, allow_nan=False))

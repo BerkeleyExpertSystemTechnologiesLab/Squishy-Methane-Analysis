@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-06 — Enable the recorded freeze and sealed held-out stage
+
+`freeze` checks a clean tracked tree, the complete 768-case development run
+with all 156 causal replays, the full test suite and an exact rerun of the
+declared development reference pair with the code being frozen. It then
+writes a no-overwrite `freeze/FREEZE.json` with the study, input, code and
+environment identity, the held-out plan and the declared analysis. `heldout`
+runs only when the current identity equals that record and the tracked tree
+is clean; the engine accepts sealed seeds only through an explicit held-out
+stage, and the matrix keeps P0, P3 and P4 (1,818 cases, replay seed 1000).
+Held-out commands and `report` print progress counts only. P5 is not run on
+the sealed seeds; see the [freeze note](docs/studies/adaptive-vs-fixed/FREEZE.md).
+A small pool script runs shards with a bounded, adjustable number of workers.
+
 ## 2026-12-01 — Add the opt-in S1 recovery reserve
 
 Register `full_fov_recovery_reserve_v1_candidate` as P4 in the declared

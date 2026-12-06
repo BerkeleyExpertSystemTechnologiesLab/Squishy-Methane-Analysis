@@ -67,13 +67,31 @@ def test_p4_uses_declared_reserve_and_common_p3_world(runner):
     assert reserve.cessation_seconds == reference.cessation_seconds
 
 
-@pytest.mark.parametrize("stage", ["freeze", "heldout"])
-def test_sealed_cli_stages_fail_before_importing_execution(runner, monkeypatch, capsys, stage):
-    monkeypatch.setitem(sys.modules, "adaptive_vs_fixed_experiment", None)
+def test_heldout_cli_requires_recorded_freeze_before_execution(runner, monkeypatch, capsys, tmp_path):
+    import adaptive_vs_fixed_experiment as experiment
+
+    monkeypatch.setattr(experiment, "run_case", unexpected_execution)
+    monkeypatch.setattr(experiment, "TruthCache", unexpected_execution)
+    monkeypatch.setattr(runner, "tracked_changes", lambda: "")
     with pytest.raises(SystemExit) as error:
-        call_cli(runner, monkeypatch, stage)
+        call_cli(runner, monkeypatch, "heldout", "--output", str(tmp_path))
     assert error.value.code == 2
-    assert f"{stage} is disabled before the author-approved freeze" in capsys.readouterr().err
+    assert "requires a recorded freeze" in capsys.readouterr().err
+    assert not (tmp_path / "heldout").exists()
+
+
+def test_freeze_and_heldout_refuse_uncommitted_tracked_changes(runner, monkeypatch, capsys, tmp_path):
+    import adaptive_vs_fixed_experiment as experiment
+
+    monkeypatch.setattr(experiment, "run_case", unexpected_execution)
+    monkeypatch.setattr(runner, "run_tests", unexpected_execution)
+    monkeypatch.setattr(runner, "tracked_changes", lambda: " M scripts/run-adaptive-vs-fixed.py")
+    for argv in (("freeze", "--output", str(tmp_path), "--pytest-basetemp", str(tmp_path / "t")),
+                 ("heldout", "--output", str(tmp_path))):
+        with pytest.raises(SystemExit):
+            call_cli(runner, monkeypatch, *argv)
+        assert "Tracked files differ from the committed tree" in capsys.readouterr().err
+    assert not (tmp_path / "freeze").exists()
 
 
 @pytest.mark.parametrize("seed", [5, 1000, 1019, 1020])
@@ -85,6 +103,48 @@ def test_engine_rejects_non_development_seed_before_building_case(runner, monkey
     coordinate = {**study["verify"], "seed": seed}
     with pytest.raises(ValueError, match="declared development seeds only"):
         experiment.run_case(study, "P0", **coordinate)
+
+
+class ReachedExecution(Exception):
+    pass
+
+
+def reached_execution(*args, **kwargs):
+    raise ReachedExecution
+
+
+def test_engine_runs_heldout_cases_only_with_explicit_stage(runner, monkeypatch):
+    import adaptive_vs_fixed_experiment as experiment
+
+    monkeypatch.setattr(experiment, "_build_case", reached_execution)
+    study = experiment.load_study()
+    groups = list(experiment.planned_groups(study, "heldout"))
+    main = next(group for group in groups if group[0]["scenario"] != "blank")
+    blank = next(group for group in groups if group[0]["scenario"] == "blank")
+    for case in (*main, *blank):
+        with pytest.raises(ReachedExecution):
+            experiment.run_case(study, **case, stage="heldout")
+        with pytest.raises(ValueError, match="declared development seeds only"):
+            experiment.run_case(study, **case)
+    world = {key: main[0][key] for key in ("speed", "size", "scenario")}
+    for seed in (0, 4, 999, 1020):
+        with pytest.raises(ValueError, match="sealed seeds only"):
+            experiment.run_case(study, "P0", **world, seed=seed, stage="heldout")
+    for policy in ("P1", "P2", "P5"):
+        with pytest.raises(ValueError, match="outside the declared heldout matrix"):
+            experiment.run_case(study, policy, **world, seed=1000, stage="heldout")
+    blank_world = {key: blank[0][key] for key in ("speed", "size", "scenario")}
+    with pytest.raises(ValueError, match="outside the declared heldout matrix"):
+        experiment.run_case(study, "P0", **blank_world, seed=1003, stage="heldout")
+    with pytest.raises(ValueError, match="outside the declared heldout matrix"):
+        experiment.run_case(study, "P4", **blank_world, seed=1000, stage="heldout")
+    with pytest.raises(ValueError, match="restricted to the declared development reference pair"):
+        experiment.run_case(study, **main[0], verify=True, stage="heldout")
+    with pytest.raises(ValueError, match="Unknown execution stage"):
+        experiment.run_case(study, **main[0], stage="verify")
+    development_seeds = {job["seed"] for group in experiment.planned_groups(study, "development") for job in group}
+    assert development_seeds == set(range(5))
+    assert {job["seed"] for group in groups for job in group} == set(range(1000, 1020))
 
 
 def test_reduced_matrix_keeps_blank_pairs_and_limits_mismatch(runner, monkeypatch):
@@ -266,3 +326,97 @@ def test_verify_shares_truth_and_retains_full_trace(runner, monkeypatch, capsys,
     assert [case["truth_cache_hit"] for case in result["cases"]] == [False, True]
     for case in result["cases"]:
         assert runner.read_json(Path(case["artifact"]))["execution"] == {"trace": "fixture"}
+
+
+@pytest.fixture
+def sealed_study(runner, monkeypatch, small_study):
+    monkeypatch.setattr(runner, "provenance", lambda study: {
+        "study_sha256": runner.study_digest(study), "input_sha256": {"study.json": "i"},
+        "code_sha256": {"scripts/run-adaptive-vs-fixed.py": "c"},
+    })
+    small_study["sealed_seed_range_inclusive"] = [1000, 1001]
+    small_study["matrix"]["heldout"] = [
+        {"speeds": ["speed"], "sizes": ["size"], "scenarios": ["scene"], "policies": ["P0", "P3"]},
+    ]
+    small_study["analysis"] = {"heldout": {"candidates": ["P3"], "references": ["P0"]}}
+    return small_study
+
+
+def test_freeze_records_checks_and_gates_counts_only_heldout(runner, monkeypatch, capsys, tmp_path, sealed_study):
+    import adaptive_vs_fixed_experiment as experiment
+
+    calls = []
+    offset = {"j": 0.0}
+
+    def fake_case(_study, *, verify, truth_cache, replay, stage="development", **job):
+        assert not verify
+        calls.append((stage, job["seed"], job["policy"], replay))
+        score = job["seed"] / 8 + (job["policy"] == "P3") + offset["j"]
+        return {**job, "wall_seconds": .25, "replayed_causal_loss": replay, "configuration_sha256": "c",
+                "startup_sha256": "s", "duration_seconds": 5.0, "j_over_t": score, "j": 5 * score,
+                "scan_modes": ["FULL"], "delivered_readings": 3, "completed_full_scans": 1,
+                "last_receipt_seconds": 4.0, "termination": "horizon", "recovery_reserve_rejections": 0}
+
+    monkeypatch.setattr(experiment, "run_case", fake_case)
+    monkeypatch.setattr(runner, "tracked_changes", lambda: "")
+    monkeypatch.setattr(runner, "untracked_files", lambda: {"figure.gif": "f"})
+    monkeypatch.setattr(runner, "run_tests", lambda basetemp: {"command": [str(basetemp)], "returncode": 0,
+                                                                "summary": "fixture passed"})
+    freeze = ("freeze", "--output", str(tmp_path), "--pytest-basetemp", str(tmp_path / "pytest"))
+    record = tmp_path / "freeze" / "FREEZE.json"
+
+    with pytest.raises(SystemExit):
+        call_cli(runner, monkeypatch, *freeze)
+    assert "freeze requires the complete run" in capsys.readouterr().err
+    for shard in range(4):
+        call_cli(runner, monkeypatch, "development", "--output", str(tmp_path), "--shard", str(shard))
+    capsys.readouterr()
+
+    offset["j"] = 1e-9
+    with pytest.raises(SystemExit):
+        call_cli(runner, monkeypatch, *freeze)
+    assert "does not reproduce development case" in capsys.readouterr().err
+    assert not record.exists()
+
+    offset["j"] = 0.0
+    calls.clear()
+    call_cli(runner, monkeypatch, *freeze)
+    frozen = json.loads(capsys.readouterr().out)
+    assert frozen["status"] == "recorded" and frozen["tests"] == "fixture passed"
+    assert calls == [("development", 1, "P0", True), ("development", 1, "P3", True)]
+    saved = runner.read_json(record)
+    assert saved["development"]["recorded_cases"] == saved["development"]["planned_cases"] == 8
+    assert saved["development"]["recorded_replay_cases"] == 2
+    assert saved["heldout"]["planned_cases"] == 4 and saved["heldout"]["policies"] == ["P0", "P3"]
+    assert saved["heldout"]["causal_replay"]["worlds"][0]["seed"] == 1000
+    assert saved["untracked_files"] == {"figure.gif": "f"}
+    with pytest.raises(SystemExit):
+        call_cli(runner, monkeypatch, *freeze)
+    assert "already recorded" in capsys.readouterr().err
+
+    calls.clear()
+    heldout = ("heldout", "--output", str(tmp_path), "--shards", "2", "--shard")
+    call_cli(runner, monkeypatch, *heldout, "0")
+    first = json.loads(capsys.readouterr().out)
+    call_cli(runner, monkeypatch, *heldout, "1")
+    second = json.loads(capsys.readouterr().out)
+    assert calls == [("heldout", 1000, "P0", True), ("heldout", 1000, "P3", True),
+                     ("heldout", 1001, "P0", False), ("heldout", 1001, "P3", False)]
+    assert (first["shard_cases"], second["shard_cases"]) == (2, 2)
+    assert (first["recorded_replay_cases"], second["recorded_replay_cases"]) == (2, 0)
+    assert "j_over_t" not in json.dumps([first, second])
+    manifest = runner.read_json(tmp_path / "heldout" / "manifest.json")
+    assert manifest["freeze_sha256"] == runner.digest(record) == frozen["freeze_sha256"]
+
+    call_cli(runner, monkeypatch, "report", "--output", str(tmp_path))
+    progress = json.loads(capsys.readouterr().out)["heldout"]
+    assert progress["status"] == "complete" and progress["recorded_cases"] == 4
+    assert progress["causal_replay"]["recorded_cases"] == 2
+    assert "j_over_t" not in json.dumps(progress)
+
+    original = runner.provenance
+    monkeypatch.setattr(runner, "provenance", lambda study: {**original(study), "code_sha256": {"x": "changed"}})
+    monkeypatch.setattr(experiment, "run_case", unexpected_execution)
+    with pytest.raises(SystemExit):
+        call_cli(runner, monkeypatch, *heldout, "0", "--resume")
+    assert "differs from the freeze (code_sha256)" in capsys.readouterr().err
