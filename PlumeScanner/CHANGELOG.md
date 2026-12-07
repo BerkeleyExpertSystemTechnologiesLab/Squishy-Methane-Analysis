@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-07 — Score the sealed adaptive-versus-fixed run
+
+All 1,818 sealed cases and 96 causal replays completed under the frozen
+commit. The declared report (`scripts/report-adaptive-vs-fixed-heldout.py`,
+committed in b2547b7 before any score was read, with the FREEZE.md addendum
+in 20dbca4) implements only `analysis.heldout`. P3 improves 19/30 cells and
+worsens 5/30; P4 improves 16/30 and worsens 6/30. Medium and large plumes
+improve in 18/20 cells for P3 with none worse; small continuous and cessation
+plumes worsen by up to 62%. No multiplicity correction; simulation only.
+[Results](docs/studies/adaptive-vs-fixed/HELDOUT_RESULTS.md)
+
 ## 2026-12-06 — Enable the recorded freeze and sealed held-out stage
 
 `freeze` checks a clean tracked tree, the complete 768-case development run

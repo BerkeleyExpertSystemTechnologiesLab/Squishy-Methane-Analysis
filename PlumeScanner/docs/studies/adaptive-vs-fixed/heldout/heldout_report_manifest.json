@@ -1,0 +1,21 @@
+{
+  "freeze_sha256": "6e1caefaa02b4829593f3150aedf1e38a6cb55ea9453396ba5fa3f95b34572b4",
+  "freeze_commit": "b06ee7e9622d5ec5f83397af913d5156ceab8a51",
+  "study_signature": "9e5353c45e794928b21f285816e0a32f98a9c61d64be9ec2d42f32aca6a97487",
+  "recorded_cases": 1818,
+  "causal_replay_cases": 96,
+  "case_set_sha256": "60650b7104118faa910194e6e19b2e577da036e3ebfa5c350e258920aa14418e",
+  "case_invocation_heads": {
+    "1fe8221b236ff37131820062290ef68e35728087": 1818
+  },
+  "label": "HELD-OUT · sealed seeds 1000–1019 · declared analysis only",
+  "comparison_rows": 63,
+  "report_script": "scripts/report-adaptive-vs-fixed-heldout.py",
+  "report_script_sha256": "ab04e882e923acb758d409cb57eea4f189d971fbdc4be76d0ebe283105cb00cd",
+  "report_commit": "20dbca47eb39d7b7c796362a3bc266bad340e1c8",
+  "outputs_sha256": {
+    "heldout_summary.csv": "8500550bd249a27a33b97ba7b63af07a4a24bdedfe63a34a54c8d054a4fc0893",
+    "heldout_regime_map.png": "a1692364786e5b16ab8328123bab7215c7f9a18fd7a1bd02e5de95f320c707b0",
+    "heldout_observations.md": "1d407a9ca2648338415bd5b6f4869d1683825060c0ca1f879aee3335f8698ef2"
+  }
+}
