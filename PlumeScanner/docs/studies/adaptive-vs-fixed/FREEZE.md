@@ -72,5 +72,8 @@ $env:MKL_NUM_THREADS = '1'
 
 ## 附录（读取封存分数之前补充）
 
-- 封存报告代码：待定。
-- P1 次要参考：待定。
+- 封存运行结束：池日志 2026-12-07T12:45:28Z `pool end finished=32 failed=[]`；`report` 计数为 1,818/1,818 个案例、96/96 个因果回放。以上只读计数，未读分数。
+- 封存报告代码：提交 `b2547b7`，`scripts/report-adaptive-vs-fixed-heldout.py` SHA-256 `ab04e882e923acb758d409cb57eea4f189d971fbdc4be76d0ebe283105cb00cd`，测试 `tests/test_adaptive_vs_fixed_heldout_report.py`。只实现 study.json `analysis.heldout`（P3、P4 对 P0）和声明的空白诊断；不含 P4 对 P3。脚本在未提交或工作树不干净时拒绝读取分数。
+- P1 次要参考：未加入。导师确认未在读取封存分数前取得，按默认不加。
+- P5：未在封存 seed 上运行（见上文决定 1），导师确认待定。
+- 本附录提交后才运行封存报告。
